@@ -1,32 +1,27 @@
-# React + TypeScript + Vite
+# RoadCraft TTC Studio
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Interactive tabletop Temporary Traffic Control (TTC) road diagram generator following FHWA MUTCD 11th Edition, AASHTO Green Book, PROWAG, and Utah DOT (UDOT) standards.
 
-Currently, two official plugins are available:
+## Quick Start (No Installation Required)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Download or clone this repository.
+2. Double-click **`RoadCraft-TTC-Studio.html`** to open it directly in Chrome, Edge, Safari, or Firefox.
 
-## React Compiler
+> **Note:** Do not open `index.html` directly — `index.html` is the Vite development entry file and requires a local dev server. Use **`RoadCraft-TTC-Studio.html`** for double-click offline use.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Developer Mode (Local Dev Server)
 
-## Expanding the Oxlint configuration
+Requires [Node.js](https://nodejs.org/) 20+.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open the local URL printed by Vite in your browser.
+
+### Other Commands
+
+- `npm run build` — Type-check and build the production web bundle into `dist/`.
+- `npm run build:standalone` — Rebuild the single-file offline `RoadCraft-TTC-Studio.html` after making code changes.
+- `npx vitest run` — Run the engine unit tests.

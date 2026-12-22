@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:standalone": "vite build --config vite.standalone.config.ts && node scripts/build-standalone.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
   },
