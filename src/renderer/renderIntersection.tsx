@@ -28,11 +28,15 @@ interface LegGeometry {
   busOutW: number;
 }
 
-function getLegGeom(leg: IntersectionLegConfig, lw: number): LegGeometry {
-  const med = leg.medianType === 'none' || leg.medianType === 'double_yellow' ? 0 : Math.max(leg.medianType === 'twltl' ? 10 : 4, leg.medianWidth || 6);
+function getLegGeom(leg: IntersectionLegConfig, lw: number, hasAxisLrt = false, receivingBus = false): LegGeometry {
+  const med = hasAxisLrt
+    ? Math.max(14, leg.medianWidth || 14)
+    : leg.medianType === 'none' || leg.medianType === 'double_yellow'
+      ? 0
+      : Math.max(leg.medianType === 'twltl' || leg.medianType === 'flex_lane' ? 11 : 4, leg.medianWidth || 6);
   const busInW = leg.busLane ? Math.max(11, lw) : 0;
   const bikeInW = leg.bikeLane ? 5 : 0;
-  const busOutW = leg.busLane ? Math.max(11, lw) : 0;
+  const busOutW = receivingBus ? Math.max(11, lw) : 0;
   const bikeOutW = leg.bikeLane ? 5 : 0;
   const inLanesW = (leg.lanesIn + leg.leftTurnLanes + leg.rightTurnLanes) * lw;
   const outLanesW = leg.lanesOut * lw;
@@ -108,14 +112,20 @@ export function renderIntersectionBlock(
     enabled: !isT || branchSide === 'south',
   };
 
+  const lrtAxis = block.lightRailAxis ?? 'ew';
+  const hasEwLrt = Boolean((block.profile.lightRail && lrtAxis === 'ew') || westLeg.lightRail || eastLeg.lightRail);
+  const hasNsLrt = Boolean((block.profile.lightRail && lrtAxis === 'ns') || northLeg.lightRail || southLeg.lightRail);
+
+  const westGeom = getLegGeom(westLeg, lw, hasEwLrt, eastLeg.enabled && eastLeg.busLane);
+  const eastGeom = getLegGeom(eastLeg, lw, hasEwLrt, westLeg.enabled && westLeg.busLane);
+  const northGeom = getLegGeom(northLeg, lw, hasNsLrt, southLeg.enabled && southLeg.busLane);
+  const southGeom = getLegGeom(southLeg, lw, hasNsLrt, northLeg.enabled && northLeg.busLane);
+
   // Match west/east port outer bounds cleanly to cross-section half widths
-  const ewHalf = Math.max(
-    getLegGeom(westLeg, lw).halfAsphalt,
-    getLegGeom(eastLeg, lw).halfAsphalt,
-  );
+  const ewHalf = Math.max(westGeom.halfAsphalt, eastGeom.halfAsphalt);
   const nsHalf = Math.max(
-    northLeg.enabled ? getLegGeom(northLeg, lw).halfAsphalt : 0,
-    southLeg.enabled ? getLegGeom(southLeg, lw).halfAsphalt : 0,
+    northLeg.enabled ? northGeom.halfAsphalt : 0,
+    southLeg.enabled ? southGeom.halfAsphalt : 0,
   );
   const boxX = nsHalf + 4;
   const boxY = ewHalf + 4;
@@ -134,14 +144,12 @@ export function renderIntersectionBlock(
     wrap(
       `${k}-sw-base`,
       <g fill={palette.sidewalk} stroke={palette.curbLine} strokeWidth={0.18}>
-        {/* Horizontal EW sidewalk corridor */}
         <rect
           x={-halfLen}
           y={-(ewHalf + curbW + swW)}
           width={halfLen * 2}
           height={(ewHalf + curbW + swW) * 2}
         />
-        {/* Vertical NS sidewalk corridor */}
         {northLeg.enabled && (
           <rect
             x={-(nsHalf + curbW + swW)}
@@ -158,7 +166,6 @@ export function renderIntersectionBlock(
             height={halfLen}
           />
         )}
-        {/* Curb pan border rectangles (underneath asphalt + fillet corners) */}
         <rect
           x={-halfLen}
           y={-(ewHalf + curbW)}
@@ -200,7 +207,6 @@ export function renderIntersectionBlock(
     const f = filletPairs[i];
     if (!f.en) continue;
     const r = cornerR;
-    // Quarter-circle spandrel filled with asphalt to round off the inside corner
     cornerFillets.push(
       <path
         key={`fillet-${i}`}
@@ -208,7 +214,6 @@ export function renderIntersectionBlock(
         fill={palette.asphalt}
       />,
     );
-    // Crisp concrete curb return line along the fillet curve
     cornerFillets.push(
       <path
         key={`fillet-curb-${i}`}
@@ -218,7 +223,6 @@ export function renderIntersectionBlock(
         strokeWidth={0.45}
       />,
     );
-    // Pedestrian Curb Ramps (dual perpendicular UDOT default or diagonal apex)
     if (rampType === 'diagonal_apex') {
       const ang = Math.atan2(-f.sy, -f.sx) * (180 / Math.PI) - 90;
       buckets.ramps.push(
@@ -236,8 +240,6 @@ export function renderIntersectionBlock(
         ),
       );
     } else {
-      // UDOT Pedestrian Access Ramp Manual: Dual directional perpendicular ramps facing each crosswalk!
-      // Ramp 1 facing across NS leg (horizontal crossing)
       buckets.ramps.push(
         wrap(
           `${k}-rmp-h-${i}`,
@@ -252,7 +254,6 @@ export function renderIntersectionBlock(
           />,
         ),
       );
-      // Ramp 2 facing across EW leg (vertical crossing)
       buckets.ramps.push(
         wrap(
           `${k}-rmp-v-${i}`,
@@ -286,16 +287,18 @@ export function renderIntersectionBlock(
     ),
   );
 
-  // Support skewed intersection crossing angle (60°..120°, default 90° orthogonal)
   const skewOffset = (block.skewAngleDeg ?? 90) - 90;
 
   // 3. Helper to draw each leg's lanes, turn pockets, colored bike/bus zones, crosswalk, stop bar & arrows!
   const renderLeg = (
     name: 'west' | 'east' | 'north' | 'south',
     leg: IntersectionLegConfig,
-    legAngle: number, // angle rotating leg so inbound traffic approaches from -X traveling toward +X (box at +X)
+    oppLeg: IntersectionLegConfig,
+    hasAxisLrt: boolean,
+    legAngle: number,
     boxDist: number,
     outerHalf: number,
+    crossBoxHalf: number,
   ) => {
     if (!leg.enabled) return;
     const armLen = halfLen - boxDist;
@@ -306,14 +309,14 @@ export function renderIntersectionBlock(
     const xwW = Math.min(MUTCD_LINE.crosswalkWidthFt, Math.max(5.5, armLen - 0.5));
     const xCross = Math.max(xOuter + xwW / 2 + 0.2, xBox - xwW / 2 - 0.8);
     const xStop = xCross - xwW / 2 - MUTCD_LINE.stopBarSetbackFt;
-    // keep legAngle updated via effectiveAngle
+    const xCrossBack = xCross - xwW / 2 - 0.8;
     legAngle = effectiveAngle;
 
-    // Inbound lanes occupy y > 0 in rotated local coordinates; Outbound lanes occupy y < 0
-    const med =
-      leg.medianType === 'none' || leg.medianType === 'double_yellow'
+    const med = hasAxisLrt
+      ? Math.max(14, leg.medianWidth || 14)
+      : leg.medianType === 'none' || leg.medianType === 'double_yellow'
         ? 0
-        : Math.max(4, leg.medianWidth || 6);
+        : Math.max(leg.medianType === 'twltl' || leg.medianType === 'flex_lane' ? 11 : 4, leg.medianWidth || 6);
     const medH = med / 2;
 
     const mk: React.ReactNode[] = [];
@@ -336,36 +339,6 @@ export function renderIntersectionBlock(
       );
     }
 
-    // Centerline / Median
-    if (med > 0 && leg.medianType === 'raised') {
-      rmp.push(
-        <rect
-          key="med-r"
-          x={xOuter}
-          y={-medH}
-          width={xStop - xOuter - 2}
-          height={med}
-          fill={palette.medianRaised}
-          stroke={palette.curbLine}
-          strokeWidth={0.2}
-        />,
-      );
-    } else if (med > 0 && leg.medianType === 'painted') {
-      mk.push(
-        <g key="med-p" stroke={palette.yellow} strokeWidth={0.35}>
-          <line x1={xOuter} y1={-medH} x2={xStop - 1} y2={-medH} />
-          <line x1={xOuter} y1={medH} x2={xStop - 1} y2={medH} />
-        </g>,
-      );
-    } else {
-      mk.push(
-        <g key="cl-dy" stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in}>
-          <line x1={xOuter} y1={-0.34} x2={xCross - MUTCD_LINE.crosswalkWidthFt / 2 - 1} y2={-0.34} />
-          <line x1={xOuter} y1={0.34} x2={xCross - MUTCD_LINE.crosswalkWidthFt / 2 - 1} y2={0.34} />
-        </g>,
-      );
-    }
-
     // Build Inbound Lane Bands (y = +medH outward)
     let cursor = medH;
     const totalIn = leg.leftTurnLanes + leg.lanesIn + leg.rightTurnLanes;
@@ -379,7 +352,6 @@ export function renderIntersectionBlock(
       inBands.push({ kind: 'thru', y0: cursor, y1: cursor + lw });
       cursor += lw;
     }
-    // If keyhole/pocket bike lane AND right turn lane exist: place green bike lane BETWEEN thru and right turn!
     const hasRightPocket = leg.rightTurnLanes > 0;
     if (leg.bikeLane && leg.bikeTreatment === 'keyhole_pocket' && hasRightPocket) {
       inBands.push({ kind: 'bike', y0: cursor, y1: cursor + 5 });
@@ -399,9 +371,69 @@ export function renderIntersectionBlock(
       cursor += 5;
     }
 
-    // Scale gently if leg exceeds box corridor slightly
+    // Outbound total width so scaleY fits whichever half is wider
+    const receivingBus = oppLeg.enabled && oppLeg.busLane;
+    const outTotalRaw =
+      medH +
+      leg.lanesOut * lw +
+      (receivingBus ? Math.max(11, lw) : 0) +
+      (leg.bikeLane ? 5 : 0);
     const maxAllowed = outerHalf - 0.5;
-    const scaleY = cursor > maxAllowed ? maxAllowed / cursor : 1;
+    const widestHalf = Math.max(cursor, outTotalRaw);
+    const scaleY = widestHalf > maxAllowed ? maxAllowed / widestHalf : 1;
+
+    // Centerline / Median (reserves 14' LRT median cleanly when center-running Light Rail is active!)
+    if (hasAxisLrt) {
+      mk.push(
+        <g key="med-lrt" stroke={palette.yellow} strokeWidth={MUTCD_LINE.edge6in}>
+          <line x1={xOuter} y1={-medH * scaleY} x2={xCrossBack} y2={-medH * scaleY} />
+          <line x1={xOuter} y1={medH * scaleY} x2={xStop} y2={medH * scaleY} />
+        </g>,
+      );
+    } else if (med > 0 && leg.medianType === 'raised') {
+      rmp.push(
+        <rect
+          key="med-r"
+          x={xOuter}
+          y={-medH * scaleY}
+          width={Math.max(0, xStop - xOuter - 2)}
+          height={med * scaleY}
+          fill={palette.medianRaised}
+          stroke={palette.curbLine}
+          strokeWidth={0.2}
+        />,
+      );
+      mk.push(
+        <g key="med-ry" stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in}>
+          <line x1={xOuter} y1={-medH * scaleY - 0.25} x2={Math.max(xOuter, xStop - 2)} y2={-medH * scaleY - 0.25} />
+          <line x1={xOuter} y1={medH * scaleY + 0.25} x2={Math.max(xOuter, xStop - 2)} y2={medH * scaleY + 0.25} />
+        </g>,
+      );
+    } else if (med > 0 && (leg.medianType === 'twltl' || leg.medianType === 'flex_lane')) {
+      const isFlex = leg.medianType === 'flex_lane';
+      mk.push(
+        <g key="med-tw" stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in}>
+          <line x1={xOuter} y1={-medH * scaleY} x2={xStop - 1} y2={-medH * scaleY} strokeDasharray={isFlex ? '8 10' : undefined} />
+          <line x1={xOuter} y1={(-medH + 0.7) * scaleY} x2={xStop - 1} y2={(-medH + 0.7) * scaleY} strokeDasharray="8 10" />
+          <line x1={xOuter} y1={medH * scaleY} x2={xStop - 1} y2={medH * scaleY} strokeDasharray={isFlex ? '8 10' : undefined} />
+          <line x1={xOuter} y1={(medH - 0.7) * scaleY} x2={xStop - 1} y2={(medH - 0.7) * scaleY} strokeDasharray="8 10" />
+        </g>,
+      );
+    } else if (med > 0) {
+      mk.push(
+        <g key="med-p" stroke={palette.yellow} strokeWidth={0.35}>
+          <line x1={xOuter} y1={-medH * scaleY} x2={xStop - 1} y2={-medH * scaleY} />
+          <line x1={xOuter} y1={medH * scaleY} x2={xStop - 1} y2={medH * scaleY} />
+        </g>,
+      );
+    } else {
+      mk.push(
+        <g key="cl-dy" stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in}>
+          <line x1={xOuter} y1={-0.34} x2={xCrossBack} y2={-0.34} />
+          <line x1={xOuter} y1={0.34} x2={xCrossBack} y2={0.34} />
+        </g>,
+      );
+    }
 
     // Inbound Stop Bar
     mk.push(
@@ -416,6 +448,23 @@ export function renderIntersectionBlock(
       />,
     );
 
+    // MUTCD Sec. 3B.08 Dotted White Turning Guide Arc for Dual Left-Turn Lanes (leftTurnLanes >= 2)
+    if (leg.leftTurnLanes >= 2 && inBands[0]?.kind === 'left') {
+      const divY = inBands[0].y1 * scaleY;
+      const targetX = -lw * scaleY;
+      const targetY = -crossBoxHalf;
+      mk.push(
+        <path
+          key="dual-left-guide"
+          d={`M ${xBox} ${divY.toFixed(2)} Q ${targetX.toFixed(2)} ${divY.toFixed(2)} ${targetX.toFixed(2)} ${targetY.toFixed(2)}`}
+          fill="none"
+          stroke={palette.white}
+          strokeWidth={0.44}
+          strokeDasharray="2 4"
+        />,
+      );
+    }
+
     // Draw each inbound lane band
     for (let idx = 0; idx < inBands.length; idx++) {
       const b = inBands[idx];
@@ -424,7 +473,6 @@ export function renderIntersectionBlock(
       const ym = (y0 + y1) / 2;
       const bh = y1 - y0;
 
-      // Colored pavement for green bike & red bus lanes
       if (b.kind === 'bike' && leg.bikeGreenPaint) {
         const isMixing = leg.bikeTreatment === 'mixing_zone';
         const mixStart = Math.max(xOuter, xStop - 34);
@@ -448,7 +496,6 @@ export function renderIntersectionBlock(
             <rect key={`bk-k-${idx}`} x={xOuter} y={y0} width={Math.max(0, xStop - xOuter)} height={bh} fill={palette.bikeGreen} opacity={0.85} />,
           );
         }
-        // Green dotted extension through intersection box edge
         col.push(
           <line
             key={`bk-ext-${idx}`}
@@ -585,7 +632,7 @@ export function renderIntersectionBlock(
       col.push(
         <g key="bike-box">
           <rect
-            x={xCross + MUTCD_LINE.crosswalkWidthFt / 2 + 1.5}
+            x={xCross + xwW / 2 + 1.5}
             y={medH * scaleY + 1}
             width={6.5}
             height={8.5}
@@ -594,7 +641,7 @@ export function renderIntersectionBlock(
             strokeWidth={0.45}
           />
           <MutcdBikeSymbol
-            x={xCross + MUTCD_LINE.crosswalkWidthFt / 2 + 4.8}
+            x={xCross + xwW / 2 + 4.8}
             y={medH * scaleY + 5.2}
             angle={-90}
             scale={0.62}
@@ -614,7 +661,7 @@ export function renderIntersectionBlock(
             key={`out-sep-${i}`}
             x1={xOuter}
             y1={-outCursor * scaleY}
-            x2={xCross - MUTCD_LINE.crosswalkWidthFt / 2 - 1}
+            x2={xCrossBack}
             y2={-outCursor * scaleY}
             stroke={palette.white}
             strokeWidth={MUTCD_LINE.normal4in}
@@ -624,16 +671,62 @@ export function renderIntersectionBlock(
       }
       outCursor += lw;
     }
-    // Outbound lanes omit one-way busLane so opposite approaches never show orphan red bus stubs
+
+    // Outbound receiving Bus Lane (rendered whenever the opposing leg feeds a bus lane straight across!)
+    if (receivingBus) {
+      const busW = Math.max(11, lw);
+      const yBusTop = -(outCursor + busW) * scaleY;
+      const busSpan = Math.max(0, xCrossBack - xOuter);
+      if (oppLeg.busRedPaint) {
+        col.push(
+          <rect
+            key="out-bus"
+            x={xOuter}
+            y={yBusTop}
+            width={busSpan}
+            height={busW * scaleY}
+            fill={palette.busRed}
+            opacity={0.84}
+          />,
+        );
+      }
+      mk.push(
+        <line
+          key="out-bus-sep"
+          x1={xOuter}
+          y1={-outCursor * scaleY}
+          x2={xCrossBack}
+          y2={-outCursor * scaleY}
+          stroke={palette.white}
+          strokeWidth={MUTCD_LINE.wide8in}
+        />,
+      );
+      if (busSpan >= 16) {
+        mk.push(
+          <MutcdLegend
+            key="out-bus-lbl"
+            x={xOuter + busSpan * 0.5}
+            y={yBusTop + (busW * scaleY) / 2}
+            angle={180}
+            text="BUS ONLY"
+            fontSize={Math.min(2.3, busSpan * 0.11)}
+            color={palette.white}
+          />,
+        );
+      }
+      outCursor += busW;
+    }
+
     if (leg.bikeLane) {
       const yTop = -(outCursor + 5) * scaleY;
+      const bikeSpan = Math.max(0, xCrossBack + 0.8 - xOuter);
       if (leg.bikeGreenPaint) {
         col.push(
           <rect
             key="out-bike"
             x={xOuter}
             y={yTop}
-            width={Math.max(0, xCross - MUTCD_LINE.crosswalkWidthFt / 2 - xOuter)}
+            width={bikeSpan}
             height={5 * scaleY}
             fill={palette.bikeGreen}
             opacity={0.84}
@@ -645,22 +738,24 @@ export function renderIntersectionBlock(
           key="out-bike-line"
           x1={xOuter}
           y1={-outCursor * scaleY}
-          x2={xCross - MUTCD_LINE.crosswalkWidthFt / 2}
+          x2={xCrossBack + 0.8}
           y2={-outCursor * scaleY}
           stroke={palette.white}
           strokeWidth={MUTCD_LINE.edge6in}
         />,
       );
-      mk.push(
-        <MutcdBikeSymbol
-          key="out-bike-sym"
-          x={xOuter + Math.min(18, armLen * 0.4)}
-          y={yTop + 2.5 * scaleY}
-          angle={180}
-          scale={0.7}
-          color={palette.white}
-        />,
-      );
+      if (bikeSpan >= 8) {
+        mk.push(
+          <MutcdBikeSymbol
+            key="out-bike-sym"
+            x={xOuter + Math.min(18, bikeSpan * 0.45)}
+            y={yTop + 2.5 * scaleY}
+            angle={180}
+            scale={0.7}
+            color={palette.white}
+          />,
+        );
+      }
     }
 
     if (col.length) {
@@ -674,13 +769,13 @@ export function renderIntersectionBlock(
     }
   };
 
-  renderLeg('west', westLeg, 0, boxX, ewHalf);
-  renderLeg('east', eastLeg, 180, boxX, ewHalf);
-  renderLeg('north', northLeg, 90, boxY, nsHalf);
-  renderLeg('south', southLeg, 270, boxY, nsHalf);
+  renderLeg('west', westLeg, eastLeg, hasEwLrt, 0, boxX, ewHalf, boxY);
+  renderLeg('east', eastLeg, westLeg, hasEwLrt, 180, boxX, ewHalf, boxY);
+  renderLeg('north', northLeg, southLeg, hasNsLrt, 90, boxY, nsHalf, boxX);
+  renderLeg('south', southLeg, northLeg, hasNsLrt, 270, boxY, nsHalf, boxX);
 
-  // Light Rail straight across EB/WB centerline through intersection box
-  if (block.profile.lightRail || westLeg.lightRail || eastLeg.lightRail) {
+  // Light Rail straight across EB/WB or NB/SB centerline through intersection box
+  if (hasEwLrt) {
     buckets.rail.push(
       wrap(
         `${k}-rail-ew`,
@@ -688,10 +783,27 @@ export function renderIntersectionBlock(
           x0={-halfLen}
           x1={halfLen}
           yCenter={0}
-          dynamicEnvelope={block.profile.lightRailDynamicEnvelope}
+          dynamicEnvelope={block.profile.lightRailDynamicEnvelope !== false}
           platform={false}
           embedInAsphalt
         />,
+      ),
+    );
+  }
+  if (hasNsLrt) {
+    buckets.rail.push(
+      wrap(
+        `${k}-rail-ns`,
+        <g transform={`rotate(${90 + skewOffset})`}>
+          <LightRailTrack
+            x0={northLeg.enabled ? -halfLen : -boxY}
+            x1={southLeg.enabled ? halfLen : boxY}
+            yCenter={0}
+            dynamicEnvelope={block.profile.lightRailDynamicEnvelope !== false}
+            platform={false}
+            embedInAsphalt
+          />
+        </g>,
       ),
     );
   }

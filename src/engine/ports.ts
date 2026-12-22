@@ -24,13 +24,14 @@ function normAngle(deg: number): number {
   return a;
 }
 
-function profileFromLeg(base: CrossSectionProfile, leg: IntersectionLegConfig): CrossSectionProfile {
+function profileFromLeg(base: CrossSectionProfile, leg: IntersectionLegConfig, hasLrtOnAxis = false): CrossSectionProfile {
+  const hasLrt = leg.lightRail || hasLrtOnAxis;
   return {
     ...base,
     roadClass: 'urban',
-    medianType: leg.medianType,
-    medianWidth: leg.medianWidth,
-    lightRail: leg.lightRail || base.lightRail,
+    medianType: hasLrt ? 'light_rail' : leg.medianType,
+    medianWidth: hasLrt ? Math.max(14, leg.medianWidth || 14) : leg.medianWidth,
+    lightRail: hasLrt,
     top: makeSideSpec({
       lanes: leg.lanesOut,
       busLane: leg.busLane,
@@ -84,8 +85,9 @@ export function getCurveExitLocal(block: RoadBlock): {
 }
 
 /**
- * Computes exact downstream profile for Exit/Entrance ramps so adjacent blocks
- * automatically detect lane drops, major forks, or lane adds!
+ * Computes exact east-end and west-end profiles for Exit/Entrance ramps so adjacent blocks
+ * automatically detect lane drops, major forks, or lane adds in both EB (bottom -> east)
+ * and WB (top -> west) travel directions!
  */
 export function getRampDownstreamProfile(block: RoadBlock): CrossSectionProfile {
   const p = cloneProfile(block.profile);
@@ -93,19 +95,35 @@ export function getRampDownstreamProfile(block: RoadBlock): CrossSectionProfile 
   if (block.type === 'exit_ramp' && block.exitRampDesign) {
     const meta = getExitRampMeta(block.exitRampDesign);
     const delta = meta.laneDeltaDownstream;
-    if (side === 'bottom') {
+    if (side === 'bottom' || side === 'both') {
       p.bottom.lanes = Math.max(1, p.bottom.lanes + delta);
-    } else {
+    }
+    if (side === 'top') {
       p.top.lanes = Math.max(1, p.top.lanes + delta);
     }
   } else if (block.type === 'entrance_ramp' && block.entranceRampDesign) {
     const meta = getEntranceRampMeta(block.entranceRampDesign);
     const delta = meta.laneDeltaDownstream;
-    if (side === 'bottom') {
+    if (side === 'bottom' || side === 'both') {
       p.bottom.lanes = Math.min(6, p.bottom.lanes + delta);
-    } else {
+    }
+    if (side === 'top') {
       p.top.lanes = Math.min(6, p.top.lanes + delta);
     }
+  }
+  return p;
+}
+
+function getRampWestProfile(block: RoadBlock): CrossSectionProfile {
+  const p = cloneProfile(block.profile);
+  if (block.rampSide !== 'both') return p;
+  // When rampSide === 'both', WB (top) mirrors EB, so WB downstream exits/enters toward the west port!
+  if (block.type === 'exit_ramp' && block.exitRampDesign) {
+    const delta = getExitRampMeta(block.exitRampDesign).laneDeltaDownstream;
+    p.top.lanes = Math.max(1, p.top.lanes + delta);
+  } else if (block.type === 'entrance_ramp' && block.entranceRampDesign) {
+    const delta = getEntranceRampMeta(block.entranceRampDesign).laneDeltaDownstream;
+    p.top.lanes = Math.min(6, p.top.lanes + delta);
   }
   return p;
 }
@@ -144,10 +162,14 @@ export function getBlockPorts(block: RoadBlock): Port[] {
     const hw = halfLen;
     const hh = halfLen;
 
-    const westProf = legs?.west ? profileFromLeg(block.profile, legs.west) : cloneProfile(block.profile);
-    const eastProf = legs?.east ? profileFromLeg(block.profile, legs.east) : cloneProfile(block.profile);
-    const northProf = legs?.north ? profileFromLeg(block.profile, legs.north) : cloneProfile(block.profile);
-    const southProf = legs?.south ? profileFromLeg(block.profile, legs.south) : cloneProfile(block.profile);
+    const lrtAxis = block.lightRailAxis ?? 'ew';
+    const hasEwLrt = Boolean((block.profile.lightRail && lrtAxis === 'ew') || legs?.west?.lightRail || legs?.east?.lightRail);
+    const hasNsLrt = Boolean((block.profile.lightRail && lrtAxis === 'ns') || legs?.north?.lightRail || legs?.south?.lightRail);
+
+    const westProf = legs?.west ? profileFromLeg(block.profile, legs.west, hasEwLrt) : cloneProfile(block.profile);
+    const eastProf = legs?.east ? profileFromLeg(block.profile, legs.east, hasEwLrt) : cloneProfile(block.profile);
+    const northProf = legs?.north ? profileFromLeg(block.profile, legs.north, hasNsLrt) : cloneProfile(block.profile);
+    const southProf = legs?.south ? profileFromLeg(block.profile, legs.south, hasNsLrt) : cloneProfile(block.profile);
 
     // Note: in a local intersection frame:
     // - West port faces left (180°): EB inbound = bottom, WB outbound = top.
@@ -206,7 +228,7 @@ export function getBlockPorts(block: RoadBlock): Port[] {
   }
 
   if (block.type === 'exit_ramp') {
-    const westProf = cloneProfile(block.profile);
+    const westProf = getRampWestProfile(block);
     const eastProf = getRampDownstreamProfile(block);
     const layout = computeCrossSectionLayout(block.profile);
     const side = block.rampSide ?? (block.exitRampDesign === 'left_exit' ? 'top' : 'bottom');
@@ -238,7 +260,7 @@ export function getBlockPorts(block: RoadBlock): Port[] {
   }
 
   if (block.type === 'entrance_ramp') {
-    const westProf = cloneProfile(block.profile);
+    const westProf = getRampWestProfile(block);
     const eastProf = getRampDownstreamProfile(block);
     const layout = computeCrossSectionLayout(block.profile);
     const side = block.rampSide ?? (block.entranceRampDesign === 'left_hov_slip' ? 'top' : 'bottom');

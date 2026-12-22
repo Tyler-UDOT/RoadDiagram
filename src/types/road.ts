@@ -194,6 +194,7 @@ export interface RoadBlock {
   dwsColor?: DwsColor;
   showTrafficSignals?: boolean;
   tBranchSide?: 'south' | 'north';
+  lightRailAxis?: 'ew' | 'ns';
 
   // Roundabout options
   roundaboutLanes?: 1 | 2;

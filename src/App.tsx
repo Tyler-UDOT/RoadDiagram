@@ -4,6 +4,7 @@ import { CanvasViewport } from './components/CanvasViewport';
 import { CorridorWizardModal } from './components/CorridorWizardModal';
 import { DesignLibraryModal, type DesignModalTab } from './components/DesignLibraryModal';
 const ExportModal = lazy(() => import('./components/ExportModal').then((m) => ({ default: m.ExportModal })));
+import { GettingStartedModal } from './components/GettingStartedModal';
 import { LeftPalette } from './components/LeftPalette';
 import { RightInspector } from './components/RightInspector';
 import { TopBar } from './components/TopBar';
@@ -33,6 +34,8 @@ import { LazyBoundary } from './components/LazyBoundary';
 import { prewarmTextureBundle } from './engine/textures';
 import { RoadMapSvg } from './renderer/RoadMapSvg';
 import {
+  type BuilderCategory,
+  createBlankProject,
   createDefaultBlock,
   createRoadsideAsset,
   createWorkZoneOverlay,
@@ -58,14 +61,14 @@ import type {
   WorkZoneOverlay,
 } from './types/road';
 
-function getInitialProject(): ProjectState {
-  const saved = readAutosave();
-  if (saved) return saved;
-  return PRESETS[0].build();
-}
-
 export function App() {
-  const [project, setProject] = useState<ProjectState>(() => getInitialProject());
+  const [priorAutosave] = useState<ProjectState | null>(() => {
+    const saved = readAutosave();
+    return saved && saved.blocks.length > 0 ? saved : null;
+  });
+  const [project, setProject] = useState<ProjectState>(() => createBlankProject());
+  const [gettingStartedOpen, setGettingStartedOpen] = useState(true);
+  const [wizardCategory, setWizardCategory] = useState<BuilderCategory>('intersection');
   const [historyPast, setHistoryPast] = useState<ProjectState[]>([]);
   const [historyFuture, setHistoryFuture] = useState<ProjectState[]>([]);
   const [selection, setSelection] = useState<SelectionState>(null);
@@ -86,6 +89,7 @@ export function App() {
   const fitRef = useRef<(() => void) | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const fileDragCounterRef = useRef(0);
+  const allowAutosaveRef = useRef(false);
 
   const assets = project.assets ?? [];
   const dimensions = project.dimensions ?? [];
@@ -101,6 +105,8 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    // Keep prior autosave intact while user sits on the initial blank Getting Started screen
+    if (!allowAutosaveRef.current && project.blocks.length === 0) return;
     // Debounce longer (drags mutate project every frame) and serialize during idle time
     // so JSON.stringify never competes with pointer handling.
     let idleId: number | undefined;
@@ -117,6 +123,7 @@ export function App() {
   }, [project]);
 
   const commitProject = useCallback((next: ProjectState, recordHistory = true) => {
+    allowAutosaveRef.current = true;
     setProject((curr) => {
       if (recordHistory) {
         setHistoryPast((past) => [...past.slice(-29), curr]);
@@ -831,6 +838,7 @@ export function App() {
         onUpdateSheet={handleUpdateSheet}
         onChangeScaleMode={handleChangeScaleMode}
         onLoadPreset={handleLoadPreset}
+        onOpenGettingStarted={() => setGettingStartedOpen(true)}
         onOpenWizard={() => setWizardOpen(true)}
         onUndo={handleUndo}
         onRedo={handleRedo}
@@ -981,9 +989,50 @@ export function App() {
         </div>
       )}
 
+      {gettingStartedOpen && (
+        <GettingStartedModal
+          hasPriorAutosave={Boolean(priorAutosave)}
+          priorAutosaveTitle={priorAutosave?.sheet.title}
+          savedDesignsCount={savedDesigns.length}
+          onSelectPreset={(presetId) => {
+            setGettingStartedOpen(false);
+            handleLoadPreset(presetId);
+          }}
+          onOpenBuilder={(cat) => {
+            setGettingStartedOpen(false);
+            setWizardCategory(cat);
+            setWizardOpen(true);
+          }}
+          onStartBlank={() => {
+            setGettingStartedOpen(false);
+            if (project.blocks.length > 0) {
+              commitProject(createBlankProject({ visualStyle: project.sheet.visualStyle, uiMode: project.sheet.uiMode }));
+              setActiveDesignId(null);
+              setSelection(null);
+              notify('Started clean blank sheet');
+            }
+          }}
+          onResumeAutosave={() => {
+            if (priorAutosave) {
+              setGettingStartedOpen(false);
+              commitProject(priorAutosave);
+              setSelection(null);
+              notify(`Resumed: ${priorAutosave.sheet.title}`);
+              setTimeout(() => fitRef.current?.(), 40);
+            }
+          }}
+          onOpenDesignLibrary={() => {
+            setGettingStartedOpen(false);
+            setDesignModalTab(savedDesigns.length > 0 ? 'library' : 'import');
+            setDesignModalOpen(true);
+          }}
+        />
+      )}
+
       {wizardOpen && (
         <CorridorWizardModal
           currentStyle={project.sheet.visualStyle}
+          initialCategory={wizardCategory}
           onApply={(next) => {
             commitProject(next);
             setActiveDesignId(null);

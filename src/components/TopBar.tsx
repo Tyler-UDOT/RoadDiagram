@@ -1,6 +1,7 @@
 import {
   Download,
   FileCode2,
+  FilePlus2,
   FolderOpen,
   Layers,
   Redo2,
@@ -26,6 +27,7 @@ interface TopBarProps {
   onUpdateSheet: (patch: Partial<SheetSettings>) => void;
   onChangeScaleMode: (mode: ScaleMode) => void;
   onLoadPreset: (presetId: string) => void;
+  onOpenGettingStarted: () => void;
   onOpenWizard: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -43,6 +45,7 @@ export function TopBar({
   onUpdateSheet,
   onChangeScaleMode,
   onLoadPreset,
+  onOpenGettingStarted,
   onOpenWizard,
   onUndo,
   onRedo,
@@ -77,11 +80,22 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Presets + Novice Quick Wizard */}
+      {/* Getting Started + Categorized Presets + Guided Builder Wizard */}
       <div className="topbar-group">
+        <button
+          id="open-getting-started-btn"
+          type="button"
+          className="btn icon-only"
+          onClick={onOpenGettingStarted}
+          title="Getting Started / New Sheet & Roadway Builders"
+          aria-label="Open Getting Started screen"
+        >
+          <FilePlus2 size={13} color="var(--accent)" />
+        </button>
         <select
           id="preset-select"
           className="topbar-select"
+          style={{ width: 106 }}
           aria-label="Load roadway preset"
           defaultValue=""
           onChange={(e) => {
@@ -92,20 +106,36 @@ export function TopBar({
           }}
         >
           <option value="" disabled>
-            Presets (8)…
+            Presets ({PRESETS.length})…
           </option>
-          {PRESETS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
+          <optgroup label="Interstate">
+            {PRESETS.filter((p) => p.category === 'interstate').map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Intersection">
+            {PRESETS.filter((p) => p.category === 'intersection').map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Rural Highway">
+            {PRESETS.filter((p) => p.category === 'rural_highway').map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </optgroup>
         </select>
         <button
           id="open-wizard-btn"
           type="button"
           className="btn"
           onClick={onOpenWizard}
-          title="3-step Quick Corridor Builder Wizard for novices"
+          title="Guided Intersection, Interstate & Rural Builder Wizard"
         >
           <Wand2 size={13} color="var(--accent)" />
           Wizard

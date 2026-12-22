@@ -221,7 +221,11 @@ export function renderRoundaboutBlock(
       </g>,
     );
 
-    // Setback crosswalk + shark's-teeth yield line on entry half (y < 0 when rotated so entry travels toward -X)
+    // Setback crosswalk + shark's-teeth yield line + MUTCD Fig. 3C-1 wide dotted circulatory entry edge line
+    const rCirc = outerR + 0.35;
+    const halfAng = Math.asin(Math.min(0.85, (legHalf - 1.2) / rCirc));
+    const entryArcY0 = -rCirc * Math.sin(halfAng);
+    const entryArcX0 = rCirc * Math.cos(halfAng);
     circMk.push(
       <g key={`lmk-${a}`} transform={`rotate(${a})`}>
         <Crosswalk
@@ -233,14 +237,55 @@ export function renderRoundaboutBlock(
           style="continental"
           color={palette.white}
         />
+        {/* MUTCD Fig. 3C-1 wide dotted circulatory roadway edge line across entry throat */}
+        <path
+          d={`M ${entryArcX0.toFixed(2)} ${entryArcY0.toFixed(2)} A ${rCirc} ${rCirc} 0 0 1 ${rCirc.toFixed(2)} -0.6`}
+          fill="none"
+          stroke={palette.white}
+          strokeWidth={MUTCD_LINE.wide8in}
+          strokeDasharray="2 2"
+        />
         {/* Yield shark's teeth facing approaching traffic on entry side (negative y side = heading toward center) */}
         <YieldSharkTeeth
-          x={outerR + 2.0}
+          x={outerR + 2.2}
           y={-(legHalf / 2) - 0.8}
           spanLength={Math.max(8, legHalf - 4)}
           angle={-90}
           color={palette.white}
         />
+        {/* 2-Lane approach broken white lane lines & entry arrows (MUTCD Fig. 3C-4) */}
+        {lanes === 2 && xEnd > xWalk + 8 && (
+          <>
+            <line
+              x1={xWalk + 5}
+              y1={-legHalf * 0.52}
+              x2={xEnd}
+              y2={-legHalf * 0.52}
+              stroke={palette.white}
+              strokeWidth={MUTCD_LINE.normal4in}
+              strokeDasharray="6 6"
+            />
+            <line
+              x1={xWalk + 5}
+              y1={legHalf * 0.52}
+              x2={xEnd}
+              y2={legHalf * 0.52}
+              stroke={palette.white}
+              strokeWidth={MUTCD_LINE.normal4in}
+              strokeDasharray="6 6"
+            />
+          </>
+        )}
+        {xEnd > xWalk + 10 && (
+          <MutcdArrow
+            x={Math.min(xEnd - 4, xWalk + 10)}
+            y={-legHalf * 0.52}
+            angle={180}
+            kind="thru"
+            scale={0.62}
+            color={palette.white}
+          />
+        )}
         {/* Yellow edge lines framing splitter */}
         <line x1={xEnd} y1={-1.4} x2={xWalk + 3.6} y2={-ySplitW * 0.85} stroke={palette.yellow} strokeWidth={0.32} />
         <line x1={xEnd} y1={1.4} x2={xWalk + 3.6} y2={ySplitW * 0.85} stroke={palette.yellow} strokeWidth={0.32} />

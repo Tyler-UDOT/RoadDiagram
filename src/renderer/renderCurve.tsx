@@ -57,21 +57,49 @@ export function renderCurveBlock(
     </g>
   );
 
-  // Asphalt ribbon
+  // Asphalt ribbon + distinct curved paved shoulders
   buckets.asphalt.push(
     wrap(
       `${k}-asph`,
-      <path
-        d={arcStripPath(
-          cx,
-          cy,
-          Math.min(rAtY(layout.asphaltTop), rAtY(layout.asphaltBottom)),
-          Math.max(rAtY(layout.asphaltTop), rAtY(layout.asphaltBottom)),
-          a0,
-          a1,
+      <g>
+        <path
+          d={arcStripPath(
+            cx,
+            cy,
+            Math.min(rAtY(layout.asphaltTop), rAtY(layout.asphaltBottom)),
+            Math.max(rAtY(layout.asphaltTop), rAtY(layout.asphaltBottom)),
+            a0,
+            a1,
+          )}
+          fill={palette.asphalt}
+        />
+        {layout.top.shoulderBand && (
+          <path
+            d={arcStripPath(
+              cx,
+              cy,
+              Math.min(rAtY(layout.top.shoulderBand.y0), rAtY(layout.top.shoulderBand.y1)),
+              Math.max(rAtY(layout.top.shoulderBand.y0), rAtY(layout.top.shoulderBand.y1)),
+              a0,
+              a1,
+            )}
+            fill={palette.shoulder}
+          />
         )}
-        fill={palette.asphalt}
-      />,
+        {layout.bottom.shoulderBand && (
+          <path
+            d={arcStripPath(
+              cx,
+              cy,
+              Math.min(rAtY(layout.bottom.shoulderBand.y0), rAtY(layout.bottom.shoulderBand.y1)),
+              Math.max(rAtY(layout.bottom.shoulderBand.y0), rAtY(layout.bottom.shoulderBand.y1)),
+              a0,
+              a1,
+            )}
+            fill={palette.shoulder}
+          />
+        )}
+      </g>,
     ),
   );
 
@@ -230,15 +258,29 @@ export function renderCurveBlock(
         />,
       );
     }
-    lines.push(
-      <path
-        key={`ed-${side.sign}`}
-        d={arcLinePath(cx, cy, rAtY(side.asphaltEdge), a0, a1)}
-        fill="none"
-        stroke={palette.white}
-        strokeWidth={MUTCD_LINE.edge6in}
-      />,
-    );
+    if (side.bikeBand) {
+      lines.push(
+        <path
+          key={`bked-${side.sign}`}
+          d={arcLinePath(cx, cy, rAtY(side.bikeBand.y0), a0, a1)}
+          fill="none"
+          stroke={palette.white}
+          strokeWidth={MUTCD_LINE.edge6in}
+        />,
+      );
+    }
+    if (side.shoulderBand || !side.curbBand) {
+      const edgeOff = side.shoulderBand ? side.shoulderBand.y0 : side.asphaltEdge - side.sign * 0.45;
+      lines.push(
+        <path
+          key={`ed-${side.sign}`}
+          d={arcLinePath(cx, cy, rAtY(edgeOff), a0, a1)}
+          fill="none"
+          stroke={palette.white}
+          strokeWidth={MUTCD_LINE.edge6in}
+        />,
+      );
+    }
   }
 
   buckets.markings.push(wrap(`${k}-lines`, <g>{lines}</g>));

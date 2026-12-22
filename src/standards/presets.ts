@@ -451,8 +451,8 @@ export function createDefaultBlock(
           lightRail: false,
           lightRailDynamicEnvelope: false,
           lightRailPlatform: false,
-          top: makeSideSpec({ lanes: 1, shoulderWidth: 6, rumbleStrips: false, curbAndGutter: false, sidewalkWidth: 0 }),
-          bottom: makeSideSpec({ lanes: 1, shoulderWidth: 6, rumbleStrips: false, curbAndGutter: false, sidewalkWidth: 0 }),
+          top: makeSideSpec({ lanes: 1, shoulderWidth: 6, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 1, shoulderWidth: 6, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
         },
       };
 
@@ -638,18 +638,331 @@ export function createWorkZoneOverlay(kind: WorkZoneKind, x = 160, y = 62): Work
   };
 }
 
+export function createBlankProject(overrides: Partial<SheetSettings> = {}): ProjectState {
+  return {
+    version: 1,
+    sheet: defaultSheetSettings({
+      title: 'Untitled TTC Training Diagram',
+      subtitle: 'Drag blocks from the left palette or open the Guided Builder Wizard',
+      ...overrides,
+    }),
+    blocks: [],
+    connections: [],
+    workZones: [],
+    assets: [],
+    dimensions: [],
+  };
+}
+
+export type BuilderCategory = 'interstate' | 'intersection' | 'rural_highway';
+
 export interface PresetMeta {
   id: string;
+  category: BuilderCategory;
   name: string;
   description: string;
+  tags: string[];
   build: () => ProjectState;
 }
 
 export const PRESETS: PresetMeta[] = [
+  // =========================================================================
+  // INTERSTATE PRESETS (4)
+  // =========================================================================
+  {
+    id: 'i15-express-ramps',
+    category: 'interstate',
+    name: 'UDOT I-15 Express Lane & Metered Ramps',
+    description: 'I-15 Mainline w/ Double-White Express Lanes → Metered HOV Bypass On-Ramp → Aux Weave → Parallel Decel Exit',
+    tags: ['Express Lane', 'Metered HOV', 'Aux Weave', '70 mph'],
+    build: () => {
+      const ent = createDefaultBlock('entrance_ramp', 82, 35, { entranceRampDesign: 'metered_hov_bypass' });
+      ent.length = 98;
+      ent.label = 'UDOT Metered On-Ramp + HOV';
+      ent.expressDottedAccess = true;
+      ent.profile.top = makeSideSpec({
+        lanes: 2,
+        hovLane: true,
+        hovType: 'express_dotted_access',
+        shoulderWidth: 8,
+        rumbleStrips: true,
+        curbAndGutter: false,
+        sidewalkWidth: 0,
+      });
+
+      const ext = createDefaultBlock('exit_ramp', 250, 35, { exitRampDesign: 'parallel_decel_1lane' });
+      ext.length = 98;
+      ext.label = 'Parallel Decel Off-Ramp';
+      ext.expressDottedAccess = true;
+      ext.profile.top = makeSideSpec({
+        lanes: 2,
+        hovLane: true,
+        hovType: 'express_dotted_access',
+        shoulderWidth: 8,
+        rumbleStrips: true,
+        curbAndGutter: false,
+        sidewalkWidth: 0,
+      });
+
+      const conns = [];
+      const c1 = createConnection(ent, 'east', ext, 'west', 'c-weave-1');
+      if (c1) conns.push(c1);
+      const reconciled = reconcileConnections([ent, ext], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'UDOT I-15 Express Lane & Interchange',
+          subtitle: 'Metered On-Ramp w/ HOV Bypass → Aux Weave → Parallel Decel Exit',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: reconciled.blocks,
+        connections: reconciled.connections,
+        workZones: [
+          {
+            id: 'wz-fwy-1',
+            kind: 'lane_closure',
+            label: 'RIGHT LANE CLOSED',
+            x: (reconciled.blocks[0].x + reconciled.blocks[1].x) / 2,
+            y: 67,
+            widthFt: 30,
+            heightFt: 10,
+            rotation: 0,
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'i15-dual-interchange',
+    category: 'interstate',
+    name: 'Dual Freeway Interchange Corridor (2 On / 2 Off)',
+    description: 'Two full freeway interchanges w/ dual on/off ramps, Express Lanes & gore crash cushions — auto Fit-to-Page',
+    tags: ['2 Interchanges', 'Dual Ramps', 'Crash Cushions', 'Fit-to-Page'],
+    build: () => {
+      const ex1 = createDefaultBlock('exit_ramp', 60, 75, { exitRampDesign: 'parallel_decel_1lane' });
+      ex1.length = 104;
+      ex1.rampSide = 'both';
+      ex1.label = 'Interchange 1 Off-Ramps';
+
+      const en1 = createDefaultBlock('entrance_ramp', 180, 75, { entranceRampDesign: 'metered_hov_bypass' });
+      en1.length = 106;
+      en1.rampSide = 'both';
+      en1.label = 'Interchange 1 On-Ramps';
+
+      const ex2 = createDefaultBlock('exit_ramp', 340, 75, { exitRampDesign: 'two_lane_optional' });
+      ex2.length = 110;
+      ex2.rampSide = 'bottom';
+      ex2.label = 'Interchange 2 2-Lane Exit';
+
+      const en2 = createDefaultBlock('entrance_ramp', 460, 75, { entranceRampDesign: 'parallel_accel_1lane' });
+      en2.length = 106;
+      en2.rampSide = 'bottom';
+      en2.label = 'Interchange 2 Accel On-Ramp';
+
+      const conns = [];
+      const c1 = createConnection(ex1, 'east', en1, 'west', 'c-i1');
+      const c2 = createConnection(en1, 'east', ex2, 'west', 'c-weave-mid');
+      const c3 = createConnection(ex2, 'east', en2, 'west', 'c-i2');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      if (c3) conns.push(c3);
+      const rec = reconcileConnections([ex1, en1, ex2, en2], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'UDOT I-15 Dual-Interchange Corridor (2 On / 2 Off)',
+          subtitle: 'Fit-to-Page Auto-Scale · Express Lanes, Metered HOV Bypass & Auxiliary Weave',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'vector',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [
+          createRoadsideAsset('crash_cushion_sand', rec.blocks[0].x + 26, 118),
+          createRoadsideAsset('crash_cushion_quadguard', rec.blocks[2].x + 28, 118),
+        ],
+        dimensions: [
+          {
+            id: 'dim-wv-1',
+            x1: rec.blocks[1].x + 53,
+            y1: 112,
+            x2: rec.blocks[2].x - 55,
+            y2: 112,
+            label: "1,000' AUX WEAVE",
+            offsetFt: 16,
+            color: '#2563EB',
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'interstate-lane-drop-fork',
+    category: 'interstate',
+    name: 'Mandatory "EXIT ONLY" Lane-Drop & 2-Lane Major Fork',
+    description: '8-lane interstate mainline feeding a MUTCD Fig. 3B-8C mandatory EXIT ONLY lane drop and 2-lane system split',
+    tags: ['EXIT ONLY Drop', '2-Lane Fork', 'MUTCD Fig. 3B-10', 'Jersey Barrier'],
+    build: () => {
+      const ml = createDefaultBlock('interstate', 64, 58);
+      ml.length = 88;
+      ml.label = 'I-80 / I-15 Mainline (4L + HOV)';
+      ml.profile.top = makeSideSpec({ lanes: 3, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 10, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+      ml.profile.bottom = makeSideSpec({ lanes: 3, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 10, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+
+      const drop = createDefaultBlock('exit_ramp', 186, 58, { exitRampDesign: 'lane_drop_1lane' });
+      drop.length = 104;
+      drop.label = 'EXIT ONLY Mandatory Lane Drop';
+      drop.profile.top = makeSideSpec({ lanes: 3, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+      drop.profile.bottom = makeSideSpec({ lanes: 3, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+
+      const fork = createDefaultBlock('exit_ramp', 316, 58, { exitRampDesign: 'two_lane_optional' });
+      fork.length = 110;
+      fork.label = '2-Lane System Split (Optional Lane)';
+      fork.profile.top = makeSideSpec({ lanes: 3, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+      fork.profile.bottom = makeSideSpec({ lanes: 2, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+
+      const conns = [];
+      const c1 = createConnection(ml, 'east', drop, 'west', 'c-ml-drp');
+      const c2 = createConnection(drop, 'east', fork, 'west', 'c-drp-frk');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([ml, drop, fork], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Interstate Mandatory EXIT ONLY Lane-Drop & System Split',
+          subtitle: 'MUTCD Sec. 3B.05 3×9 Dotted Lane-Drop Markings, Neutral Gore Chevrons & Crash Attenuators',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [
+          createRoadsideAsset('crash_cushion_quadguard', rec.blocks[1].x + 22, 118),
+          createRoadsideAsset('crash_cushion_sand', rec.blocks[2].x + 24, 118),
+        ],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'interstate-cd-loop',
+    category: 'interstate',
+    name: 'Collector-Distributor (C-D) Split & Cloverleaf Loop Ramps',
+    description: 'Barrier-separated 2-lane C-D split feeding a Green Book Fig. 10-50 tight-radius loop exit and loop entrance merge',
+    tags: ['C-D Barrier Split', 'Loop Off-Ramp', 'Loop On-Ramp', 'Green Book Ch. 10'],
+    build: () => {
+      const cd = createDefaultBlock('exit_ramp', 68, 60, { exitRampDesign: 'cd_split' });
+      cd.length = 108;
+      cd.label = 'Barrier-Separated C-D Split';
+
+      const loopEx = createDefaultBlock('exit_ramp', 194, 60, { exitRampDesign: 'loop_exit' });
+      loopEx.length = 108;
+      loopEx.label = 'Parclo / Cloverleaf Loop Exit';
+
+      const loopEn = createDefaultBlock('entrance_ramp', 320, 60, { entranceRampDesign: 'loop_entrance' });
+      loopEn.length = 108;
+      loopEn.label = 'Cloverleaf Loop Entrance';
+
+      const conns = [];
+      const c1 = createConnection(cd, 'east', loopEx, 'west', 'c-cd-lx');
+      const c2 = createConnection(loopEx, 'east', loopEn, 'west', 'c-lx-ln');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([cd, loopEx, loopEn], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Interstate C-D Split & Cloverleaf Loop Interchange',
+          subtitle: 'AASHTO Green Book Sec. 10.9.2 C-D Barrier Split + Loop Off-Ramp & Loop Acceleration Merge',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'vector',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [createRoadsideAsset('gore_delineators', rec.blocks[0].x + 26, 102)],
+        dimensions: [],
+      };
+    },
+  },
+
+  // =========================================================================
+  // INTERSECTION PRESETS (6)
+  // =========================================================================
+  {
+    id: 'intersection-4way-multimodal',
+    category: 'intersection',
+    name: '4-Way Signalized Intersection (Dual Lefts + Bike + Red Bus)',
+    description: 'High-capacity 4-way urban intersection with dual left-turn guide arcs, keyhole green bike pockets, red bus lanes & ADA ramps',
+    tags: ['Dual Left Arcs', 'Green Bike', 'Red Bus Lane', 'PROWAG Ramps'],
+    build: () => {
+      const west = createDefaultBlock('urban_street', 58, 58);
+      west.length = 78;
+      west.label = 'West Multimodal Arterial';
+      west.profile.medianType = 'raised';
+      west.profile.medianWidth = 6;
+      west.profile.top = makeSideSpec({ lanes: 2, busLane: true, busRedPaint: true, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      west.profile.bottom = makeSideSpec({ lanes: 2, busLane: true, busRedPaint: true, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      west.driveways = [];
+
+      const inter = createDefaultBlock('intersection_4way', 180, 58);
+      inter.length = 128;
+      inter.label = 'Major 4-Way Signalized Intersection';
+      inter.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 2, rightTurnLanes: 1, busLane: true, busRedPaint: true, bikeLane: true, bikeGreenPaint: true, bikeTreatment: 'keyhole_pocket', twoStageBikeBox: true, medianType: 'raised', medianWidth: 6 }),
+        east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 2, rightTurnLanes: 1, busLane: true, busRedPaint: true, bikeLane: true, bikeGreenPaint: true, bikeTreatment: 'keyhole_pocket', medianType: 'raised', medianWidth: 6 }),
+        north: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, bikeLane: true, bikeGreenPaint: true, bikeTreatment: 'mixing_zone' }),
+        south: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, bikeLane: true, bikeGreenPaint: true, bikeTreatment: 'mixing_zone' }),
+      };
+
+      const east = createDefaultBlock('urban_street', 302, 58);
+      east.length = 78;
+      east.label = 'East Multimodal Arterial';
+      east.profile.medianType = 'raised';
+      east.profile.medianWidth = 6;
+      east.profile.top = makeSideSpec({ lanes: 2, busLane: true, busRedPaint: true, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      east.profile.bottom = makeSideSpec({ lanes: 2, busLane: true, busRedPaint: true, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      east.driveways = [
+        { id: 'dw-m4-1', side: 'bottom', offsetRatio: 0.55, widthFt: 24, flareFt: 6, rightInRightOut: true },
+      ];
+
+      const conns = [];
+      const c1 = createConnection(west, 'east', inter, 'west', 'c-m4-w');
+      const c2 = createConnection(inter, 'east', east, 'west', 'c-m4-e');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([west, inter, east], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: '4-Way Urban Signalized Multimodal Intersection',
+          subtitle: 'Dual Left-Turn Dotted Guide Arcs, Keyhole Green Bike Pockets, Continuous Red Bus Lanes & Dual ADA Ramps',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
   {
     id: 'urban-corridor',
-    name: 'Urban Multimodal Corridor',
-    description: 'Roundabout → Business Driveways, Green Bike, Red Bus & Trail → 4-Way Intersection w/ TRAX LRT',
+    category: 'intersection',
+    name: 'TRAX Light Rail, Roundabout & 4-Way Corridor',
+    description: 'Roundabout → Business Driveways, Green Bike, Red Bus & Trail → 4-Way Intersection w/ Center TRAX LRT',
+    tags: ['TRAX Light Rail', 'Roundabout', '4-Way Signal', 'Business Driveways'],
     build: () => {
       const rbt = createDefaultBlock('roundabout', 50, 52);
       rbt.length = 88;
@@ -687,8 +1000,8 @@ export const PRESETS: PresetMeta[] = [
       ];
 
       const inter = createDefaultBlock('intersection_4way', 274, 52);
-      inter.length = 92;
-      inter.label = 'East Signalized Intersection';
+      inter.length = 104;
+      inter.label = 'East Signalized LRT Intersection';
       inter.profile.lightRail = true;
       inter.legs = {
         west: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 1, busLane: true, busRedPaint: true, bikeLane: true, bikeTreatment: 'keyhole_pocket', twoStageBikeBox: true, lightRail: true }),
@@ -709,6 +1022,7 @@ export const PRESETS: PresetMeta[] = [
         sheet: defaultSheetSettings({
           title: 'UDOT Urban Multimodal Corridor',
           subtitle: 'Roundabout → Business Driveways, Green Bike, Red Bus & TRAX LRT → 4-Way Intersection',
+          scaleMode: 'fit_to_page',
           visualStyle: 'textured',
         }),
         blocks: reconciled.blocks,
@@ -729,106 +1043,11 @@ export const PRESETS: PresetMeta[] = [
     },
   },
   {
-    id: 'rural-passing',
-    name: 'Utah Rural Passing Highway',
-    description: '2-Lane Rural Highway → Auto-Connected 3-Lane Passing Lane (Merge Arrows) → Rural T-Intersection',
-    build: () => {
-      const r1 = createDefaultBlock('rural_highway', 52, 57.6);
-      r1.length = 68;
-      r1.label = 'SR-191 West (2-Lane)';
-
-      const pass = createDefaultBlock('rural_passing_lane', 152, 57.6);
-      pass.length = 82;
-      pass.label = 'EB Passing Lane (2+1)';
-
-      const r2 = createDefaultBlock('rural_highway', 252, 57.6);
-      r2.length = 68;
-      r2.label = 'SR-191 East (2-Lane)';
-
-      const conns = [];
-      const c1 = createConnection(r1, 'east', pass, 'west', 'c-r1-p');
-      const c2 = createConnection(pass, 'east', r2, 'west', 'c-p-r2');
-      if (c1) conns.push(c1);
-      if (c2) conns.push(c2);
-      const reconciled = reconcileConnections([r1, pass, r2], conns);
-
-      return {
-        version: 1,
-        sheet: defaultSheetSettings({
-          title: 'Utah Rural Passing Highway (2+1)',
-          subtitle: 'Auto Lane-Add & MUTCD Fig. 3B-14 Merge Arrows w/ Rumble Strips',
-          visualStyle: 'textured',
-        }),
-        blocks: reconciled.blocks,
-        connections: reconciled.connections,
-        workZones: [],
-      };
-    },
-  },
-  {
-    id: 'i15-express-ramps',
-    name: 'UDOT I-15 Express Lane & Ramps',
-    description: 'I-15 Mainline → Metered On-Ramp w/ HOV Bypass → Auto Auxiliary Weaving Lane → Parallel Decel Exit',
-    build: () => {
-      const ent = createDefaultBlock('entrance_ramp', 82, 35, { entranceRampDesign: 'metered_hov_bypass' });
-      ent.length = 98;
-      ent.label = 'UDOT Metered On-Ramp + HOV';
-      ent.expressDottedAccess = true;
-      ent.profile.top = makeSideSpec({
-        lanes: 1,
-        hovLane: true,
-        hovType: 'express_dotted_access',
-        shoulderWidth: 6,
-        curbAndGutter: false,
-        sidewalkWidth: 0,
-      });
-
-      const ext = createDefaultBlock('exit_ramp', 250, 35, { exitRampDesign: 'parallel_decel_1lane' });
-      ext.length = 98;
-      ext.label = 'Parallel Decel Off-Ramp';
-      ext.expressDottedAccess = true;
-      ext.profile.top = makeSideSpec({
-        lanes: 1,
-        hovLane: true,
-        hovType: 'express_dotted_access',
-        shoulderWidth: 6,
-        curbAndGutter: false,
-        sidewalkWidth: 0,
-      });
-
-      const conns = [];
-      const c1 = createConnection(ent, 'east', ext, 'west', 'c-weave-1');
-      if (c1) conns.push(c1);
-      const reconciled = reconcileConnections([ent, ext], conns);
-
-      return {
-        version: 1,
-        sheet: defaultSheetSettings({
-          title: 'UDOT I-15 Express Lane & Interchange',
-          subtitle: 'Metered On-Ramp w/ HOV Bypass → Aux Weave → Parallel Decel Exit',
-          visualStyle: 'vector',
-        }),
-        blocks: reconciled.blocks,
-        connections: reconciled.connections,
-        workZones: [
-          {
-            id: 'wz-fwy-1',
-            kind: 'lane_closure',
-            label: 'RIGHT LANE CLOSED',
-            x: (reconciled.blocks[0].x + reconciled.blocks[1].x) / 2,
-            y: 67,
-            widthFt: 30,
-            heightFt: 10,
-            rotation: 0,
-          },
-        ],
-      };
-    },
-  },
-  {
     id: 'nacto-t-intersection',
-    name: 'UDOT/NACTO Multimodal T-Intersection',
-    description: 'Clean vector T-intersection matching reference photo 2: dashed green mixing zone, red bus & dual ramps',
+    category: 'intersection',
+    name: 'UDOT / NACTO Multimodal T-Intersection',
+    description: 'Clean vector T-intersection matching reference photo: dashed green bike mixing zone, red bus & dual ADA ramps',
+    tags: ['3-Leg T', 'Bike Mixing Zone', 'Red Bus', 'CAD Vector'],
     build: () => {
       const west = createDefaultBlock('urban_street', 50, 50);
       west.length = 74;
@@ -898,124 +1117,65 @@ export const PRESETS: PresetMeta[] = [
     },
   },
   {
-    id: 'i15-dual-interchange',
-    name: 'I-15 Dual-Interchange (2 On / 2 Off · Fit to Page)',
-    description: 'Two full freeway interchanges w/ dual on/off ramps, Express Lanes & crash cushions — auto Fit-to-Page',
+    id: 'roundabout-multilane',
+    category: 'intersection',
+    name: 'Modern 2-Lane Roundabout & Trail Crossing',
+    description: 'FHWA MUTCD Ch. 3C 2-lane roundabout w/ truck apron, dotted entry lines & splitter DWS connected to an RRFB trail crossing',
+    tags: ['2-Lane Roundabout', 'MUTCD Ch. 3C', 'Truck Apron', 'RRFB Trail Crossing'],
     build: () => {
-      const ex1 = createDefaultBlock('exit_ramp', 60, 75, { exitRampDesign: 'parallel_decel_1lane' });
-      ex1.length = 104;
-      ex1.rampSide = 'both';
-      ex1.label = 'Interchange 1 Off-Ramps';
+      const appW = createDefaultBlock('urban_street', 54, 58);
+      appW.length = 72;
+      appW.label = 'West Divided Parkway';
+      appW.profile.medianType = 'raised';
+      appW.profile.medianWidth = 6;
+      appW.profile.top = makeSideSpec({ lanes: 2, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      appW.profile.bottom = makeSideSpec({ lanes: 2, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      appW.driveways = [];
 
-      const en1 = createDefaultBlock('entrance_ramp', 180, 75, { entranceRampDesign: 'metered_hov_bypass' });
-      en1.length = 106;
-      en1.rampSide = 'both';
-      en1.label = 'Interchange 1 On-Ramps';
+      const rbt = createDefaultBlock('roundabout', 176, 58);
+      rbt.length = 128;
+      rbt.roundaboutLanes = 2;
+      rbt.roundaboutDiameterFt = 78;
+      rbt.roundaboutBypassLane = true;
+      rbt.label = '2-Lane Modern Roundabout';
+      rbt.profile.top = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6 });
+      rbt.profile.bottom = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6 });
 
-      const ex2 = createDefaultBlock('exit_ramp', 340, 75, { exitRampDesign: 'two_lane_optional' });
-      ex2.length = 110;
-      ex2.rampSide = 'bottom';
-      ex2.label = 'Interchange 2 2-Lane Exit';
-
-      const en2 = createDefaultBlock('entrance_ramp', 460, 75, { entranceRampDesign: 'parallel_accel_1lane' });
-      en2.length = 106;
-      en2.rampSide = 'bottom';
-      en2.label = 'Interchange 2 Accel On-Ramp';
+      const trl = createDefaultBlock('trail_crossing', 298, 58);
+      trl.length = 74;
+      trl.label = 'Mid-Block RRFB Trail Crossing';
+      trl.profile.top = makeSideSpec({ lanes: 2, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      trl.profile.bottom = makeSideSpec({ lanes: 2, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
 
       const conns = [];
-      const c1 = createConnection(ex1, 'east', en1, 'west', 'c-i1');
-      const c2 = createConnection(en1, 'east', ex2, 'west', 'c-weave-mid');
-      const c3 = createConnection(ex2, 'east', en2, 'west', 'c-i2');
+      const c1 = createConnection(appW, 'east', rbt, 'west', 'c-rbt2-w');
+      const c2 = createConnection(rbt, 'east', trl, 'west', 'c-rbt2-e');
       if (c1) conns.push(c1);
       if (c2) conns.push(c2);
-      if (c3) conns.push(c3);
-      const rec = reconcileConnections([ex1, en1, ex2, en2], conns);
+      const rec = reconcileConnections([appW, rbt, trl], conns);
 
       return {
         version: 1,
         sheet: defaultSheetSettings({
-          title: 'UDOT I-15 Dual-Interchange Corridor (2 On / 2 Off)',
-          subtitle: 'Fit-to-Page Auto-Scale · Express Lanes, Metered HOV Bypass & Auxiliary Weave',
-          scaleMode: 'fit_to_page',
-          visualStyle: 'vector',
-        }),
-        blocks: rec.blocks,
-        connections: rec.connections,
-        workZones: [],
-        assets: [
-          createRoadsideAsset('crash_cushion_sand', rec.blocks[0].x + 26, 118),
-          createRoadsideAsset('crash_cushion_quadguard', rec.blocks[2].x + 28, 118),
-        ],
-        dimensions: [
-          {
-            id: 'dim-wv-1',
-            x1: rec.blocks[1].x + 53,
-            y1: 112,
-            x2: rec.blocks[2].x - 55,
-            y2: 112,
-            label: "1,000' AUX WEAVE",
-            offsetFt: 16,
-            color: '#2563EB',
-          },
-        ],
-      };
-    },
-  },
-  {
-    id: 'utah-canyon-bridge',
-    name: 'Utah Canyon Highway, River Bridge & Escape Ramp',
-    description: 'Winding canyon road (rock cliff + river + guardrail) → River Bridge → Runaway Truck Ramp',
-    build: () => {
-      const cyn = createDefaultBlock('canyon_road', 62, 52);
-      cyn.length = 108;
-      cyn.canyonAmplitudeFt = 13;
-      cyn.canyonRockSide = 'top';
-      cyn.canyonRiverSide = 'bottom';
-      cyn.canyonBarrierType = 'guardrail';
-      cyn.label = 'Parleys / Provo Canyon Curve';
-
-      const brg = createDefaultBlock('bridge_river', 172, 52);
-      brg.length = 96;
-      brg.bridgeCrossing = 'river';
-      brg.riverWidthFt = 44;
-      brg.riverAngleDeg = 16;
-      brg.label = 'Canyon River Bridge';
-
-      const rtr = createDefaultBlock('runaway_truck_ramp', 284, 52);
-      rtr.length = 104;
-      rtr.escapeGradePercent = 6;
-      rtr.label = 'Runaway Truck Ramp (6%)';
-
-      const conns = [];
-      const c1 = createConnection(cyn, 'east', brg, 'west', 'c-cb');
-      const c2 = createConnection(brg, 'east', rtr, 'west', 'c-br');
-      if (c1) conns.push(c1);
-      if (c2) conns.push(c2);
-      const rec = reconcileConnections([cyn, brg, rtr], conns);
-
-      return {
-        version: 1,
-        sheet: defaultSheetSettings({
-          title: 'Utah Canyon Corridor — River Bridge & Runaway Truck Ramp',
-          subtitle: 'Winding Canyon S-Curve, W-Beam Guardrail, River Crossing & Gravel Arrester Bed',
+          title: 'Modern 2-Lane Roundabout & Multi-Use Trail Crossing',
+          subtitle: 'MUTCD Fig. 3C-1 Dotted Entry Lines, Shark-Teeth Yield, Truck Apron & RRFB School/Trail Crossing',
           scaleMode: 'fit_to_page',
           visualStyle: 'textured',
         }),
         blocks: rec.blocks,
         connections: rec.connections,
         workZones: [],
-        assets: [
-          createRoadsideAsset('ttc_flagger', rec.blocks[0].x - 36, 68),
-          createRoadsideAsset('ttc_sign_rwa', rec.blocks[0].x - 46, 72),
-        ],
+        assets: [],
         dimensions: [],
       };
     },
   },
   {
     id: 'udot-spui-brt',
+    category: 'intersection',
     name: 'UDOT SPUI, Flex Lanes & Median BRT Station',
     description: 'Single-Point Urban Interchange → UDOT Flex Lanes → UTA Median Bus Station w/ Right-Side Door Crossover',
+    tags: ['UDOT SPUI', 'Flex Lanes', 'Median BRT Crossover'],
     build: () => {
       const spui = createDefaultBlock('spui', 64, 52);
       spui.length = 104;
@@ -1064,8 +1224,10 @@ export const PRESETS: PresetMeta[] = [
   },
   {
     id: 'udot-cfi-corridor',
+    category: 'intersection',
     name: 'UDOT Continuous Flow Intersection (CFI)',
     description: 'Bangerter-style Displaced Left-Turn CFI with cable median approach & traditional right-side bus stops',
+    tags: ['Displaced Left CFI', 'Cable Median', 'Curbside Bus Stop'],
     build: () => {
       const appW = createDefaultBlock('urban_street', 58, 52);
       appW.length = 80;
@@ -1114,6 +1276,215 @@ export const PRESETS: PresetMeta[] = [
           createRoadsideAsset('fire_hydrant', rec.blocks[0].x + 24, 92),
           createRoadsideAsset('storm_inlet', rec.blocks[2].x - 16, 86),
         ],
+        dimensions: [],
+      };
+    },
+  },
+
+  // =========================================================================
+  // RURAL HIGHWAY PRESETS (4)
+  // =========================================================================
+  {
+    id: 'rural-passing',
+    category: 'rural_highway',
+    name: 'Utah 2-Lane Rural Passing Highway (2+1)',
+    description: '2-Lane Rural Highway w/ 6\' Shoulders & Rumble Strips → Auto-Connected 3-Lane Passing Zone & Merge Arrows',
+    tags: ['2+1 Passing Lane', '6\' Shoulders', 'Rumble Strips', 'Fig. 3B-14 Merge'],
+    build: () => {
+      const r1 = createDefaultBlock('rural_highway', 52, 57.6);
+      r1.length = 68;
+      r1.label = 'SR-191 West (2-Lane)';
+
+      const pass = createDefaultBlock('rural_passing_lane', 152, 57.6);
+      pass.length = 86;
+      pass.label = 'EB Passing Lane (2+1)';
+
+      const r2 = createDefaultBlock('rural_highway', 252, 57.6);
+      r2.length = 68;
+      r2.label = 'SR-191 East (2-Lane)';
+
+      const conns = [];
+      const c1 = createConnection(r1, 'east', pass, 'west', 'c-r1-p');
+      const c2 = createConnection(pass, 'east', r2, 'west', 'c-p-r2');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const reconciled = reconcileConnections([r1, pass, r2], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Utah Rural Passing Highway (2+1)',
+          subtitle: 'Auto Lane-Add & MUTCD Fig. 3B-14 Merge Arrows w/ Paved Shoulders & Rumble Strips',
+          visualStyle: 'textured',
+        }),
+        blocks: reconciled.blocks,
+        connections: reconciled.connections,
+        workZones: [],
+      };
+    },
+  },
+  {
+    id: 'utah-canyon-bridge',
+    category: 'rural_highway',
+    name: 'Utah Canyon Highway, River Bridge & Escape Ramp',
+    description: 'Winding canyon road (sculpted rock + river + guardrail) → River Bridge w/ OM-3 markers → Connected Runaway Truck Ramp',
+    tags: ['Canyon S-Curve', 'River Bridge', 'Runaway Truck Ramp', 'Guardrail'],
+    build: () => {
+      const cyn = createDefaultBlock('canyon_road', 62, 52);
+      cyn.length = 108;
+      cyn.canyonAmplitudeFt = 13;
+      cyn.canyonRockSide = 'top';
+      cyn.canyonRiverSide = 'bottom';
+      cyn.canyonBarrierType = 'guardrail';
+      cyn.profile.top.shoulderWidth = 6;
+      cyn.profile.bottom.shoulderWidth = 6;
+      cyn.label = 'Parleys / Provo Canyon Curve';
+
+      const brg = createDefaultBlock('bridge_river', 172, 52);
+      brg.length = 96;
+      brg.bridgeCrossing = 'river';
+      brg.riverWidthFt = 44;
+      brg.riverAngleDeg = 16;
+      brg.label = 'Canyon River Bridge';
+
+      const rtr = createDefaultBlock('runaway_truck_ramp', 284, 52);
+      rtr.length = 112;
+      rtr.escapeGradePercent = 6;
+      rtr.label = 'Runaway Truck Ramp (6%)';
+
+      const conns = [];
+      const c1 = createConnection(cyn, 'east', brg, 'west', 'c-cb');
+      const c2 = createConnection(brg, 'east', rtr, 'west', 'c-br');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([cyn, brg, rtr], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Utah Canyon Corridor — River Bridge & Runaway Truck Ramp',
+          subtitle: 'Winding Canyon S-Curve, Continuous 6\' Shoulders, OM-3 Bridge Markers & Gravel Arrester Bed',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [
+          createRoadsideAsset('ttc_flagger', rec.blocks[0].x - 36, 68),
+          createRoadsideAsset('ttc_sign_rwa', rec.blocks[0].x - 46, 72),
+        ],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'rural-turnbay-crossroad',
+    category: 'rural_highway',
+    name: 'Rural Highway Crossroad with Left & Right Turn Bays',
+    description: 'High-speed 55 mph 2-lane rural highway flaring for painted channelized left/right turn pockets at a county crossroad',
+    tags: ['55 mph Rural', 'Turn Pockets', 'Painted Median', 'Green Book Ch. 9'],
+    build: () => {
+      const rw = createDefaultBlock('rural_highway', 56, 56);
+      rw.length = 80;
+      rw.label = 'US-89 West Approach';
+      rw.profile.medianType = 'double_yellow';
+      rw.profile.centerlineRumbleStrips = true;
+
+      const xrd = createDefaultBlock('intersection_4way', 178, 56);
+      xrd.length = 112;
+      xrd.label = 'County Crossroad & Turn Bays';
+      xrd.showTrafficSignals = false;
+      xrd.legs = {
+        west: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 1, bikeLane: false, hasCrosswalk: false, sidewalkWidth: 0, medianType: 'painted', medianWidth: 6 }),
+        east: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 1, bikeLane: false, hasCrosswalk: false, sidewalkWidth: 0, medianType: 'painted', medianWidth: 6 }),
+        north: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, bikeLane: false, hasCrosswalk: false, sidewalkWidth: 0 }),
+        south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, bikeLane: false, hasCrosswalk: false, sidewalkWidth: 0 }),
+      };
+
+      const re = createDefaultBlock('rural_highway', 300, 56);
+      re.length = 80;
+      re.label = 'US-89 East Departure';
+      re.profile.medianType = 'double_yellow';
+      re.profile.centerlineRumbleStrips = true;
+
+      const conns = [];
+      const c1 = createConnection(rw, 'east', xrd, 'west', 'c-rx-w');
+      const c2 = createConnection(xrd, 'east', re, 'west', 'c-rx-e');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([rw, xrd, re], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Rural Highway Crossroad with Channelized Turn Bays',
+          subtitle: 'AASHTO Green Book Ch. 9 High-Speed Rural Left-Turn & Right-Turn Deceleration Pockets',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'rural-divided-expressway',
+    category: 'rural_highway',
+    name: 'Divided 4-Lane Rural Expressway & River Bridge',
+    description: '65 mph divided rural highway with high-tension cable median barrier, 8\' shoulders, rumble strips & 4-lane river bridge',
+    tags: ['65 mph Divided', 'Cable Barrier', '4-Lane Bridge', '8\' Shoulders'],
+    build: () => {
+      const expW = createDefaultBlock('rural_highway', 60, 56);
+      expW.length = 86;
+      expW.label = 'US-6 Divided West (4-Lane)';
+      expW.profile.speedLimit = 65;
+      expW.profile.medianType = 'cable_barrier';
+      expW.profile.medianWidth = 10;
+      expW.profile.top = makeSideSpec({ lanes: 2, shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+      expW.profile.bottom = makeSideSpec({ lanes: 2, shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+
+      const brg = createDefaultBlock('bridge_river', 180, 56);
+      brg.length = 104;
+      brg.label = 'Price River Divided Bridge';
+      brg.riverWidthFt = 48;
+      brg.profile.speedLimit = 65;
+      brg.profile.medianType = 'jersey_barrier';
+      brg.profile.medianWidth = 6;
+      brg.profile.top = makeSideSpec({ lanes: 2, shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+      brg.profile.bottom = makeSideSpec({ lanes: 2, shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+
+      const expE = createDefaultBlock('rural_highway', 302, 56);
+      expE.length = 86;
+      expE.label = 'US-6 Divided East (4-Lane)';
+      expE.profile.speedLimit = 65;
+      expE.profile.medianType = 'cable_barrier';
+      expE.profile.medianWidth = 10;
+      expE.profile.top = makeSideSpec({ lanes: 2, shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+      expE.profile.bottom = makeSideSpec({ lanes: 2, shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 });
+
+      const conns = [];
+      const c1 = createConnection(expW, 'east', brg, 'west', 'c-exp-w');
+      const c2 = createConnection(brg, 'east', expE, 'west', 'c-exp-e');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([expW, brg, expE], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Divided 4-Lane Rural Expressway & River Crossing',
+          subtitle: 'High-Tension Cable Median Barrier, 8\' Paved Shoulders, Rumble Strips & Divided Concrete Bridge',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
         dimensions: [],
       };
     },

@@ -858,7 +858,7 @@ function renderSideBands(
     }
   }
 
-  // Shoulder white edge line & rumble strips (UDOT rural/interstate)
+  // Shoulder white edge line & rumble strips (UDOT rural/interstate), plus fallback 6" white edge line on uncurbed roads
   if (side.shoulderBand) {
     const edY = side.shoulderBand.y0;
     markingChildren.push(
@@ -889,6 +889,18 @@ function renderSideBands(
         );
       }
     }
+  } else if (!side.curbBand && !side.bikeBand && !side.parkingBand) {
+    markingChildren.push(
+      <line
+        key="uncurbed-edge"
+        x1={x0}
+        y1={side.asphaltEdge - side.sign * 0.45}
+        x2={x1}
+        y2={side.asphaltEdge - side.sign * 0.45}
+        stroke={palette.white}
+        strokeWidth={MUTCD_LINE.edge6in}
+      />,
+    );
   }
 
   buckets.markings.push(wrapTransform(block, `${k}-mk`, <g>{markingChildren}</g>));
@@ -946,10 +958,9 @@ export function renderStraightBlock(
   renderSideBands(block, layout.top, block.profile.top, x0, x1, palette, buckets, `${k}-top`, 180);
   renderSideBands(block, layout.bottom, block.profile.bottom, x0, x1, palette, buckets, `${k}-bot`, 0);
 
-  // Special overlays for rural_passing_lane (self-contained 2 -> 3 -> 2 passing lane zone!)
+  // Special overlays for rural_passing_lane (AASHTO Green Book Ch. 3 / MUTCD Sec. 3B.04 2+1 passing zone!)
   if (block.type === 'rural_passing_lane' && len >= 60) {
     const passDir = block.passingDirection ?? 'eb';
-    const sign = passDir === 'eb' ? 1 : -1;
     const outerSide = passDir === 'eb' ? layout.bottom : layout.top;
     const innerEdge = outerSide.travelLaneBands[0];
     const outerEdge = outerSide.travelLaneBands[outerSide.travelLaneBands.length - 1];
@@ -964,24 +975,32 @@ export function renderStraightBlock(
               y={(innerEdge.y0 + innerEdge.y1) / 2}
               angle={passDir === 'eb' ? 0 : 180}
               kind="thru"
-              scale={0.8}
+              scale={0.76}
               color={palette.white}
             />
             <MutcdArrow
-              x={x0 + len * 0.78}
+              x={x0 + len * 0.22}
               y={(outerEdge.y0 + outerEdge.y1) / 2}
               angle={passDir === 'eb' ? 0 : 180}
-              kind={passDir === 'eb' ? 'merge_left' : 'merge_left'}
-              scale={0.85}
+              kind="thru"
+              scale={0.76}
               color={palette.white}
             />
             <MutcdLegend
-              x={x0 + len * 0.5}
-              y={sign * (Math.abs(outerEdge.y1) + 4)}
+              x={x0 + len * 0.54}
+              y={(innerEdge.y0 + innerEdge.y1) / 2}
               text="PASSING LANE"
-              color={palette.isTextured ? '#FFFFFF' : '#1A2230'}
-              fontSize={2.3}
-              scaleX={0.85}
+              color={palette.white}
+              fontSize={2.15}
+              scaleX={0.8}
+            />
+            <MutcdLegend
+              x={x0 + len * 0.54}
+              y={(outerEdge.y0 + outerEdge.y1) / 2}
+              text="KEEP RIGHT"
+              color={palette.white}
+              fontSize={2.05}
+              scaleX={0.8}
             />
           </g>,
         ),

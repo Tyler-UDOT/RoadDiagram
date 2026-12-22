@@ -100,16 +100,34 @@ export function renderTransition(
     );
   }
 
-  // 2. Main asphalt taper polygon
+  // 2. Main asphalt taper polygon + paved shoulder taper strips
+  const topTravelEdgeA = layA.top.shoulderBand ? layA.top.shoulderBand.y0 : layA.asphaltTop;
+  const topTravelEdgeB = layB.top.shoulderBand ? layB.top.shoulderBand.y0 : layB.asphaltTop;
+  const botTravelEdgeA = layA.bottom.shoulderBand ? layA.bottom.shoulderBand.y0 : layA.asphaltBottom;
+  const botTravelEdgeB = layB.bottom.shoulderBand ? layB.bottom.shoulderBand.y0 : layB.asphaltBottom;
+
   buckets.asphalt.push(
-    <polygon
-      key={`${k}-asph`}
-      points={quad(layA.asphaltTop, layA.asphaltBottom, layB.asphaltTop, layB.asphaltBottom)}
-      fill={palette.asphalt}
-    />,
+    <g key={`${k}-asph`}>
+      <polygon
+        points={quad(layA.asphaltTop, layA.asphaltBottom, layB.asphaltTop, layB.asphaltBottom)}
+        fill={palette.asphalt}
+      />
+      {(layA.top.shoulderBand || layB.top.shoulderBand) && (
+        <polygon
+          points={quad(layA.asphaltTop, topTravelEdgeA, layB.asphaltTop, topTravelEdgeB)}
+          fill={palette.shoulder}
+        />
+      )}
+      {(layA.bottom.shoulderBand || layB.bottom.shoulderBand) && (
+        <polygon
+          points={quad(botTravelEdgeA, layA.asphaltBottom, botTravelEdgeB, layB.asphaltBottom)}
+          fill={palette.shoulder}
+        />
+      )}
+    </g>,
   );
 
-  // 3. Colored bike / bus transitions
+  // 3. Colored bike / bus transitions (both sides)
   if (layA.bottom.bikeBand && layB.bottom.bikeBand && pA.profile.bottom.bikeGreenPaint) {
     buckets.colored.push(
       <polygon
@@ -140,8 +158,18 @@ export function renderTransition(
       />,
     );
   }
+  if (layA.top.busBand && layB.top.busBand && pA.profile.top.busRedPaint) {
+    buckets.colored.push(
+      <polygon
+        key={`${k}-bst`}
+        points={quad(layA.top.busBand.y0, layA.top.busBand.y1, layB.top.busBand.y0, layB.top.busBand.y1)}
+        fill={palette.busRed}
+        opacity={0.78}
+      />,
+    );
+  }
 
-  // 4. Tapered lane & edge markings + MUTCD Fig. 3B-14 merge arrows!
+  // 4. Tapered lane, shoulder & edge markings + MUTCD Fig. 3B-14 merge arrows!
   const mk: React.ReactNode[] = [];
   const line = (key: string, aOff: number, bOff: number, color: string, width: number, dash?: string) => (
     <line
@@ -156,9 +184,134 @@ export function renderTransition(
     />
   );
 
-  // Outer white edge lines
-  mk.push(line('ed-t', layA.asphaltTop, layB.asphaltTop, palette.white, MUTCD_LINE.edge6in));
-  mk.push(line('ed-b', layA.asphaltBottom, layB.asphaltBottom, palette.white, MUTCD_LINE.edge6in));
+  // Outer 6" white shoulder / travelway edge lines (at shoulderBand.y0 when shoulder exists, or uncurbed pavement edge)
+  const hasTopWhiteEdge =
+    Boolean(layA.top.shoulderBand || layB.top.shoulderBand) ||
+    (!layA.top.curbBand && !layB.top.curbBand);
+  const hasBotWhiteEdge =
+    Boolean(layA.bottom.shoulderBand || layB.bottom.shoulderBand) ||
+    (!layA.bottom.curbBand && !layB.bottom.curbBand);
+
+  const edTopA = layA.top.shoulderBand ? layA.top.shoulderBand.y0 : layA.asphaltTop + 0.45;
+  const edTopB = layB.top.shoulderBand ? layB.top.shoulderBand.y0 : layB.asphaltTop + 0.45;
+  const edBotA = layA.bottom.shoulderBand ? layA.bottom.shoulderBand.y0 : layA.asphaltBottom - 0.45;
+  const edBotB = layB.bottom.shoulderBand ? layB.bottom.shoulderBand.y0 : layB.asphaltBottom - 0.45;
+
+  if (hasTopWhiteEdge) {
+    mk.push(line('ed-t', edTopA, edTopB, palette.white, MUTCD_LINE.edge6in));
+  }
+  if (hasBotWhiteEdge) {
+    mk.push(line('ed-b', edBotA, edBotB, palette.white, MUTCD_LINE.edge6in));
+  }
+
+  // Shoulder rumble strips across transition when both ends use milled rumble strips
+  if (layA.top.shoulderBand && layB.top.shoulderBand && pA.profile.top.rumbleStrips && pB.profile.top.rumbleStrips) {
+    const rSteps = Math.floor(dist / 1.8);
+    for (let i = 1; i < rSteps; i++) {
+      const t = i / rSteps;
+      const mx = pA.x + (pB.x - pA.x) * t;
+      const my = pA.y + (pB.y - pA.y) * t;
+      const ed = edTopA + (edTopB - edTopA) * t;
+      mk.push(
+        <line
+          key={`rmt-${i}`}
+          x1={mx + vA.nx * (ed - 0.55)}
+          y1={my + vA.ny * (ed - 0.55)}
+          x2={mx + vA.nx * (ed - 1.45)}
+          y2={my + vA.ny * (ed - 1.45)}
+          stroke="rgba(30, 33, 38, 0.42)"
+          strokeWidth={0.42}
+        />,
+      );
+    }
+  }
+  if (
+    layA.bottom.shoulderBand &&
+    layB.bottom.shoulderBand &&
+    pA.profile.bottom.rumbleStrips &&
+    pB.profile.bottom.rumbleStrips
+  ) {
+    const rSteps = Math.floor(dist / 1.8);
+    for (let i = 1; i < rSteps; i++) {
+      const t = i / rSteps;
+      const mx = pA.x + (pB.x - pA.x) * t;
+      const my = pA.y + (pB.y - pA.y) * t;
+      const ed = edBotA + (edBotB - edBotA) * t;
+      mk.push(
+        <line
+          key={`rmb-${i}`}
+          x1={mx + vA.nx * (ed + 0.55)}
+          y1={my + vA.ny * (ed + 0.55)}
+          x2={mx + vA.nx * (ed + 1.45)}
+          y2={my + vA.ny * (ed + 1.45)}
+          stroke="rgba(30, 33, 38, 0.42)"
+          strokeWidth={0.42}
+        />,
+      );
+    }
+  }
+
+  // Bike lane boundary lines across transitions
+  if (layA.top.bikeBand && layB.top.bikeBand) {
+    mk.push(line('bkl-t', layA.top.bikeBand.y0, layB.top.bikeBand.y0, palette.white, MUTCD_LINE.edge6in));
+  }
+  if (layA.bottom.bikeBand && layB.bottom.bikeBand) {
+    mk.push(line('bkl-b', layA.bottom.bikeBand.y0, layB.bottom.bikeBand.y0, palette.white, MUTCD_LINE.edge6in));
+  }
+
+  // Continuing HOV / Express lane separators across transitions
+  if (layA.top.hovBand && layB.top.hovBand) {
+    mk.push(
+      line(
+        'hov-t',
+        layA.top.hovBand.y1,
+        layB.top.hovBand.y1,
+        palette.white,
+        MUTCD_LINE.wide8in,
+        pA.profile.top.hovType === 'express_dotted_access' ? `${MUTCD_LINE.expressAccessLen} ${MUTCD_LINE.expressAccessGap}` : undefined,
+      ),
+    );
+  }
+  if (layA.bottom.hovBand && layB.bottom.hovBand) {
+    mk.push(
+      line(
+        'hov-b',
+        layA.bottom.hovBand.y1,
+        layB.bottom.hovBand.y1,
+        palette.white,
+        MUTCD_LINE.wide8in,
+        pA.profile.bottom.hovType === 'express_dotted_access' ? `${MUTCD_LINE.expressAccessLen} ${MUTCD_LINE.expressAccessGap}` : undefined,
+      ),
+    );
+  }
+
+  // Continuing interior broken white travel lane lines across transition!
+  const minTopThru = Math.min(layA.top.travelLaneBands.length, layB.top.travelLaneBands.length);
+  for (let i = 0; i < minTopThru - 1; i++) {
+    mk.push(
+      line(
+        `ct-t-${i}`,
+        layA.top.travelLaneBands[i].y1,
+        layB.top.travelLaneBands[i].y1,
+        palette.white,
+        MUTCD_LINE.normal4in,
+        `${MUTCD_LINE.laneDashLen} ${MUTCD_LINE.laneDashGap}`,
+      ),
+    );
+  }
+  const minBotThru = Math.min(layA.bottom.travelLaneBands.length, layB.bottom.travelLaneBands.length);
+  for (let i = 0; i < minBotThru - 1; i++) {
+    mk.push(
+      line(
+        `ct-b-${i}`,
+        layA.bottom.travelLaneBands[i].y1,
+        layB.bottom.travelLaneBands[i].y1,
+        palette.white,
+        MUTCD_LINE.normal4in,
+        `${MUTCD_LINE.laneDashLen} ${MUTCD_LINE.laneDashGap}`,
+      ),
+    );
+  }
 
   // Centerline / median transition with yellow chevron gore if splitting
   if (layA.medianHalfWidth < 0.5 && layB.medianHalfWidth < 0.5) {
@@ -210,7 +363,6 @@ export function renderTransition(
 
   // EB/SB (bottom side, traveling A -> B)
   if (bottomDelta < 0) {
-    // Lane drop in EB direction: show curved merge arrow in dropping outside lane!
     const dropBand = layA.bottom.travelLaneBands[layA.bottom.travelLaneBands.length - 1];
     if (dropBand) {
       const midLane = (dropBand.y0 + dropBand.y1) / 2;
@@ -229,7 +381,6 @@ export function renderTransition(
           );
         }
       }
-      // Broken white line ending halfway through taper
       mk.push(
         <line
           key="drop-line-b"
@@ -244,7 +395,6 @@ export function renderTransition(
       );
     }
   } else if (bottomDelta > 0) {
-    // Lane add in EB direction: dotted guide line from A to new lane line at B
     const addBand = layB.bottom.travelLaneBands[layB.bottom.travelLaneBands.length - 1];
     if (addBand) {
       mk.push(
@@ -255,23 +405,36 @@ export function renderTransition(
 
   // WB/NB (top side, traveling B -> A)
   if (topDelta > 0) {
-    // B has more lanes than A on top side -> lane reduction traveling WB (B -> A)!
     const dropBand = layB.top.travelLaneBands[layB.top.travelLaneBands.length - 1];
-    if (dropBand && conn.showMergeArrows) {
-      const midLane = (dropBand.y0 + dropBand.y1) / 2;
-      for (const t of [0.76, 0.44]) {
-        mk.push(
-          <MutcdArrow
-            key={`mt-${t}`}
-            x={pA.x + (pB.x - pA.x) * t + vA.nx * (midLane * (0.75 + t * 0.25))}
-            y={pA.y + (pB.y - pA.y) * t + vA.ny * (midLane * (0.75 + t * 0.25))}
-            angle={ang + 180}
-            kind={conn.dropSide === 'inside' ? 'merge_right' : 'merge_left'}
-            scale={0.85}
-            color={palette.white}
-          />,
-        );
+    if (dropBand) {
+      if (conn.showMergeArrows) {
+        const midLane = (dropBand.y0 + dropBand.y1) / 2;
+        for (const t of [0.76, 0.44]) {
+          mk.push(
+            <MutcdArrow
+              key={`mt-${t}`}
+              x={pA.x + (pB.x - pA.x) * t + vA.nx * (midLane * (0.75 + t * 0.25))}
+              y={pA.y + (pB.y - pA.y) * t + vA.ny * (midLane * (0.75 + t * 0.25))}
+              angle={ang + 180}
+              kind={conn.dropSide === 'inside' ? 'merge_right' : 'merge_left'}
+              scale={0.85}
+              color={palette.white}
+            />,
+          );
+        }
       }
+      mk.push(
+        <line
+          key="drop-line-t"
+          x1={pB.x + vB.nx * dropBand.y0}
+          y1={pB.y + vB.ny * dropBand.y0}
+          x2={pA.x + (pB.x - pA.x) * 0.52 + vB.nx * dropBand.y0}
+          y2={pA.y + (pB.y - pA.y) * 0.52 + vB.ny * dropBand.y0}
+          stroke={palette.white}
+          strokeWidth={MUTCD_LINE.normal4in}
+          strokeDasharray="6 6"
+        />,
+      );
     }
   } else if (topDelta < 0) {
     const addBand = layA.top.travelLaneBands[layA.top.travelLaneBands.length - 1];

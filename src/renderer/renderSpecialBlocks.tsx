@@ -100,40 +100,71 @@ export function renderSpuiBlock(
     ),
   );
 
-  // Iconic SPUI opposing sweeping dotted left-turn guide paths + crosswalks + stop bars
+  // Iconic SPUI opposing sweeping dotted left-turn guide paths + approach lanes + crosswalks + stop bars
   buckets.markings.push(
     wrap(
       block,
       `${k}-mk`,
       <g>
-        {/* Simultaneous opposing left-turn sweeping dotted arcs */}
+        {/* EW & NS approach lane lines & 8" solid white turn-bay channelizing lines (MUTCD Sec. 3B.04) */}
+        <line x1={-halfLen} y1={12} x2={-nsW - 20} y2={12} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="8 10" />
+        <line x1={-halfLen} y1={-12} x2={-nsW - 20} y2={-12} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="8 10" />
+        <line x1={nsW + 20} y1={12} x2={halfLen} y2={12} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="8 10" />
+        <line x1={nsW + 20} y1={-12} x2={halfLen} y2={-12} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="8 10" />
+        <line x1={-nsW - 36} y1={9.5} x2={-nsW - 19.5} y2={9.5} stroke={palette.white} strokeWidth={MUTCD_LINE.wide8in} />
+        <line x1={nsW + 19.5} y1={-9.5} x2={nsW + 36} y2={-9.5} stroke={palette.white} strokeWidth={MUTCD_LINE.wide8in} />
+        {/* NS off-ramp dual-turn channelizing lines */}
+        <line x1={-13} y1={-crossHalf} x2={-13} y2={-ewW - 12.5} stroke={palette.white} strokeWidth={MUTCD_LINE.wide8in} />
+        <line x1={13} y1={ewW + 12.5} x2={13} y2={crossHalf} stroke={palette.white} strokeWidth={MUTCD_LINE.wide8in} />
+        <line x1={0} y1={-crossHalf} x2={0} y2={-ewW - 13} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />
+        <line x1={0} y1={ewW + 13} x2={0} y2={crossHalf} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />
+
+        {/* Approach arrows (MUTCD Fig. 3B-24) */}
+        {halfLen > nsW + 26 && (
+          <>
+            <MutcdArrow x={-nsW - 27} y={6} angle={0} kind="left" scale={0.66} color={palette.white} />
+            <MutcdArrow x={-nsW - 27} y={16.5} angle={0} kind="thru" scale={0.66} color={palette.white} />
+            <MutcdArrow x={nsW + 27} y={-6} angle={180} kind="left" scale={0.66} color={palette.white} />
+            <MutcdArrow x={nsW + 27} y={-16.5} angle={180} kind="thru" scale={0.66} color={palette.white} />
+          </>
+        )}
+        {crossHalf > ewW + 18 && (
+          <>
+            <MutcdArrow x={-7} y={-ewW - 18} angle={90} kind="left" scale={0.62} color={palette.white} />
+            <MutcdArrow x={-19} y={-ewW - 18} angle={90} kind="right" scale={0.62} color={palette.white} />
+            <MutcdArrow x={7} y={ewW + 18} angle={270} kind="left" scale={0.62} color={palette.white} />
+            <MutcdArrow x={19} y={ewW + 18} angle={270} kind="right" scale={0.62} color={palette.white} />
+          </>
+        )}
+
+        {/* Simultaneous opposing left-turn sweeping dotted arcs (MUTCD Sec. 3B.08 2' dash / 4' gap) */}
         <path
           d={`M ${-nsW - 10} 6 Q 0 6 8 ${-ewW - 12}`}
           fill="none"
           stroke={palette.white}
           strokeWidth={0.48}
-          strokeDasharray="2.5 3"
+          strokeDasharray="2 4"
         />
         <path
           d={`M ${nsW + 10} -6 Q 0 -6 -8 ${ewW + 12}`}
           fill="none"
           stroke={palette.white}
           strokeWidth={0.48}
-          strokeDasharray="2.5 3"
+          strokeDasharray="2 4"
         />
         <path
           d={`M -8 ${-ewW - 12} Q -8 0 ${nsW + 10} 8`}
           fill="none"
           stroke={palette.white}
           strokeWidth={0.42}
-          strokeDasharray="2.5 3"
+          strokeDasharray="2 4"
         />
         <path
           d={`M 8 ${ewW + 12} Q 8 0 ${-nsW - 10} -8`}
           fill="none"
           stroke={palette.white}
           strokeWidth={0.42}
-          strokeDasharray="2.5 3"
+          strokeDasharray="2 4"
         />
         {/* Crosswalks & stop bars on EW approaches */}
         <Crosswalk x={-nsW - 12} y={0} spanLength={ewW * 2 - 2} width={8} angle={90} style="continental" color={palette.white} />
@@ -232,7 +263,17 @@ export function renderCfiBlock(
       block,
       `${k}-mk`,
       <g>
-        {/* Displaced Left-Turn Crossover Paths (dotted guide curves) */}
+        {/* Approach multi-lane dashed lines & N/S cross-street lines */}
+        <line x1={-halfLen} y1={15} x2={-nsW - 11} y2={15} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="8 10" />
+        <line x1={nsW + 11} y1={-15} x2={halfLen} y2={-15} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="8 10" />
+        <line x1={-0.35} y1={-crossHalf} x2={-0.35} y2={-ewW - 10} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />
+        <line x1={0.35} y1={-crossHalf} x2={0.35} y2={-ewW - 10} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />
+        <line x1={-0.35} y1={ewW + 10} x2={-0.35} y2={crossHalf} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />
+        <line x1={0.35} y1={ewW + 10} x2={0.35} y2={crossHalf} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />
+        <line x1={-10} y1={-crossHalf} x2={-10} y2={-ewW - 10} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="8 10" />
+        <line x1={10} y1={ewW + 10} x2={10} y2={crossHalf} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="8 10" />
+
+        {/* Displaced Left-Turn Crossover Paths + turning guide arcs through main box */}
         <path
           d={`M ${xCrossW - 14} 5 C ${xCrossW - 2} 5, ${xCrossW + 2} ${-ewW + 6}, ${xCrossW + 12} ${-ewW + 6}`}
           fill="none"
@@ -247,18 +288,50 @@ export function renderCfiBlock(
           strokeWidth={0.55}
           strokeDasharray="2.5 2.5"
         />
-        {/* Displaced left arrows */}
+        <path
+          d={`M ${-nsW - 9} ${-ewW + 6} Q -4 ${-ewW + 6} -5 ${-ewW - 9}`}
+          fill="none"
+          stroke={palette.white}
+          strokeWidth={0.42}
+          strokeDasharray="2 4"
+        />
+        <path
+          d={`M ${nsW + 9} ${ewW - 6} Q 4 ${ewW - 6} 5 ${ewW + 9}`}
+          fill="none"
+          stroke={palette.white}
+          strokeWidth={0.42}
+          strokeDasharray="2 4"
+        />
+
+        {/* Displaced left arrows & through arrows */}
         <MutcdArrow x={-nsW - 16} y={-ewW + 6} angle={0} kind="left" scale={0.72} color={palette.white} />
         <MutcdArrow x={nsW + 16} y={ewW - 6} angle={180} kind="left" scale={0.72} color={palette.white} />
-        {/* Through arrows */}
-        <MutcdArrow x={-nsW - 16} y={10} angle={0} kind="thru" scale={0.72} color={palette.white} />
-        <MutcdArrow x={nsW + 16} y={-10} angle={180} kind="thru" scale={0.72} color={palette.white} />
-        {/* Main intersection crosswalks & stop bars */}
+        <MutcdArrow x={-nsW - 16} y={9.5} angle={0} kind="thru" scale={0.68} color={palette.white} />
+        <MutcdArrow x={-nsW - 16} y={20.5} angle={0} kind="thru" scale={0.68} color={palette.white} />
+        <MutcdArrow x={nsW + 16} y={-9.5} angle={180} kind="thru" scale={0.68} color={palette.white} />
+        <MutcdArrow x={nsW + 16} y={-20.5} angle={180} kind="thru" scale={0.68} color={palette.white} />
+        {crossHalf > ewW + 18 && (
+          <>
+            <MutcdArrow x={-5} y={-ewW - 16} angle={90} kind="thru" scale={0.64} color={palette.white} />
+            <MutcdArrow x={5} y={ewW + 16} angle={270} kind="thru" scale={0.64} color={palette.white} />
+          </>
+        )}
+
+        {/* Main intersection crosswalks */}
         <Crosswalk x={-nsW - 5} y={0} spanLength={ewW * 2 - 2} width={7} angle={90} style="continental" color={palette.white} />
         <Crosswalk x={nsW + 5} y={0} spanLength={ewW * 2 - 2} width={7} angle={90} style="continental" color={palette.white} />
         <Crosswalk x={0} y={-ewW - 4.5} spanLength={nsW * 2 - 2} width={7} angle={0} style="continental" color={palette.white} />
         <Crosswalk x={0} y={ewW + 4.5} spanLength={nsW * 2 - 2} width={7} angle={0} style="continental" color={palette.white} />
-        {/* Crossover stop bars */}
+
+        {/* Main signal stop bars behind all 4 crosswalks (MUTCD Sec. 3B.19 24" solid white) */}
+        <line x1={-nsW - 11} y1={-ewW + 1} x2={-nsW - 11} y2={-ewW + 11} stroke={palette.white} strokeWidth={MUTCD_LINE.stopBar24in} />
+        <line x1={-nsW - 11} y1={2.2} x2={-nsW - 11} y2={ewW - 1} stroke={palette.white} strokeWidth={MUTCD_LINE.stopBar24in} />
+        <line x1={nsW + 11} y1={-ewW + 1} x2={nsW + 11} y2={-2.2} stroke={palette.white} strokeWidth={MUTCD_LINE.stopBar24in} />
+        <line x1={nsW + 11} y1={ewW - 11} x2={nsW + 11} y2={ewW - 1} stroke={palette.white} strokeWidth={MUTCD_LINE.stopBar24in} />
+        <line x1={-nsW + 1} y1={-ewW - 10} x2={-0.8} y2={-ewW - 10} stroke={palette.white} strokeWidth={MUTCD_LINE.stopBar24in} />
+        <line x1={0.8} y1={ewW + 10} x2={nsW - 1} y2={ewW + 10} stroke={palette.white} strokeWidth={MUTCD_LINE.stopBar24in} />
+
+        {/* Upstream crossover stop bars */}
         <line x1={xCrossW - 6} y1={-ewW + 15} x2={xCrossW - 6} y2={-2} stroke={palette.white} strokeWidth={MUTCD_LINE.stopBar24in} />
         <line x1={xCrossE + 6} y1={2} x2={xCrossE + 6} y2={ewW - 15} stroke={palette.white} strokeWidth={MUTCD_LINE.stopBar24in} />
         <g transform="translate(0 0)">
@@ -273,8 +346,22 @@ export function renderCfiBlock(
 }
 
 /**
+ * Helper: MUTCD Type 3 Bridge-End Hazard Object Marker (OM-3L / OM-3R, Sec. 2C.63)
+ */
+function BridgeObjectMarker({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x={-1.1} y={-1.35} width={2.2} height={2.7} rx={0.25} fill="#F5C400" stroke="#1A2230" strokeWidth={0.22} />
+      <line x1={-0.85} y1={-0.85} x2={0.85} y2={0.15} stroke="#1A2230" strokeWidth={0.42} />
+      <line x1={-0.85} y1={0.15} x2={0.85} y2={1.1} stroke="#1A2230" strokeWidth={0.42} />
+    </g>
+  );
+}
+
+/**
  * 3. Bridge Overpass & River Crossing — renders a flowing river with ripples & stone banks
- * (or lower roadway / canyon gorge) underneath a concrete bridge deck with parapets, expansion joints & guardrails!
+ * (or lower roadway / canyon gorge) underneath a concrete bridge deck with paved shoulders,
+ * continuous 6" white shoulder edge lines, parapets, OM-3 object markers, expansion joints & guardrails!
  */
 export function renderBridgeRiverBlock(
   block: RoadBlock,
@@ -285,6 +372,8 @@ export function renderBridgeRiverBlock(
   const x0 = -halfLen;
   const x1 = halfLen;
   const layout = computeCrossSectionLayout(block.profile);
+  const hw = layout.medianHalfWidth;
+  const mt = block.profile.medianType;
   const crossing = block.bridgeCrossing ?? 'river';
   const riverW = Math.min(block.length * 0.72, Math.max(24, block.riverWidthFt ?? 46));
   const riverAngle = block.riverAngleDeg ?? 14;
@@ -315,35 +404,35 @@ export function renderBridgeRiverBlock(
           />
           {/* Flowing current ripple highlights */}
           {[-rw * 0.28, 0, rw * 0.28].map((rx, idx) => (
-            <g key={idx} stroke="rgba(235, 248, 255, 0.55)" strokeWidth={0.45} fill="none" strokeLinecap="round">
+            <g key={idx} stroke="rgba(235, 248, 255, 0.42)" strokeWidth={0.4} fill="none" strokeLinecap="round">
               <path d={`M ${rx} -54 Q ${rx + 1.8} -44 ${rx} -34`} />
               <path d={`M ${rx - 1} 30 Q ${rx + 1.4} 40 ${rx - 0.8} 50`} />
             </g>
           ))}
           {/* Subtle river current arrow */}
-          <path d="M 0 -46 L 0 -36 M -1.6 -38.5 L 0 -35.5 L 1.6 -38.5" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth={0.5} />
+          <path d="M 0 -46 L 0 -36 M -1.6 -38.5 L 0 -35.5 L 1.6 -38.5" fill="none" stroke="rgba(255,255,255,0.68)" strokeWidth={0.48} />
         </g>,
       ),
     );
   } else {
     // Grade-separated lower roadway underpass!
-    const underW = 28;
+    const underW = 32;
     buckets.landscape.push(
       wrap(
         block,
         `${k}-underpass`,
         <g transform={`rotate(${riverAngle})`}>
-          <rect x={-underW / 2} y={-95} width={underW} height={190} fill={palette.asphaltSolid} opacity={0.92} />
+          <rect x={-underW / 2} y={-95} width={underW} height={190} fill={palette.asphaltSolid} opacity={0.94} />
           <line x1={-0.35} y1={-95} x2={-0.35} y2={95} stroke={palette.yellow} strokeWidth={0.35} />
           <line x1={0.35} y1={-95} x2={0.35} y2={95} stroke={palette.yellow} strokeWidth={0.35} />
-          <line x1={-underW / 2 + 1} y1={-95} x2={-underW / 2 + 1} y2={95} stroke={palette.white} strokeWidth={0.45} />
-          <line x1={underW / 2 - 1} y1={-95} x2={underW / 2 - 1} y2={95} stroke={palette.white} strokeWidth={0.45} />
+          <line x1={-underW / 2 + 3.5} y1={-95} x2={-underW / 2 + 3.5} y2={95} stroke={palette.white} strokeWidth={0.45} />
+          <line x1={underW / 2 - 3.5} y1={-95} x2={underW / 2 - 3.5} y2={95} stroke={palette.white} strokeWidth={0.45} />
         </g>,
       ),
     );
   }
 
-  // 2. Bridge Drop Shadow over river/underpass + Approach & Deck Asphalt
+  // 2. Bridge Drop Shadow over river/underpass + Approach Asphalt, Paved Shoulders & Concrete Deck!
   buckets.asphalt.push(
     wrap(
       block,
@@ -359,27 +448,94 @@ export function renderBridgeRiverBlock(
         />
         {/* Full roadway asphalt */}
         <rect x={x0} y={layout.asphaltTop} width={block.length} height={layout.asphaltWidth} fill={palette.asphalt} />
-        {/* Slightly lighter concrete bridge deck surface */}
+        {/* Distinct paved shoulders across bridge approaches & deck (AASHTO Green Book Ch. 7 full bridge shoulder width) */}
+        {layout.top.shoulderBand && (
+          <rect
+            x={x0}
+            y={Math.min(layout.top.shoulderBand.y0, layout.top.shoulderBand.y1)}
+            width={block.length}
+            height={layout.top.shoulderBand.width}
+            fill={palette.shoulder}
+          />
+        )}
+        {layout.bottom.shoulderBand && (
+          <rect
+            x={x0}
+            y={Math.min(layout.bottom.shoulderBand.y0, layout.bottom.shoulderBand.y1)}
+            width={block.length}
+            height={layout.bottom.shoulderBand.width}
+            fill={palette.shoulder}
+          />
+        )}
+        {/* Slightly lighter concrete bridge deck overlay */}
         <rect
           x={bridgeStart}
           y={layout.asphaltTop}
           width={bridgeEnd - bridgeStart}
           height={layout.asphaltWidth}
-          fill={palette.isTextured ? 'rgba(218, 222, 226, 0.25)' : '#B2B6BC'}
+          fill={palette.isTextured ? 'rgba(222, 226, 232, 0.28)' : 'rgba(206, 211, 218, 0.48)'}
         />
-        {/* Bridge deck expansion joints at abutments */}
-        <line x1={bridgeStart} y1={layout.outerTop} x2={bridgeStart} y2={layout.outerBottom} stroke="#475569" strokeWidth={0.65} />
-        <line x1={bridgeEnd} y1={layout.outerTop} x2={bridgeEnd} y2={layout.outerBottom} stroke="#475569" strokeWidth={0.65} />
+        {/* Bridge deck transverse expansion joints at abutments */}
+        <line x1={bridgeStart} y1={layout.asphaltTop} x2={bridgeStart} y2={layout.asphaltBottom} stroke="#475569" strokeWidth={0.7} />
+        <line x1={bridgeEnd} y1={layout.asphaltTop} x2={bridgeEnd} y2={layout.asphaltBottom} stroke="#475569" strokeWidth={0.7} />
       </g>,
     ),
   );
 
-  // 3. Concrete Bridge Parapet Walls, Wing Walls & Approach W-Beam Guardrails!
+  // Colored bike/bus lanes if present on urban/multimodal bridge
+  for (const side of [layout.top, layout.bottom]) {
+    const spec = side.sign === -1 ? block.profile.top : block.profile.bottom;
+    if (side.bikeBand && spec.bikeGreenPaint) {
+      buckets.colored.push(
+        wrap(
+          block,
+          `${k}-bk-${side.sign}`,
+          <rect
+            x={x0}
+            y={Math.min(side.bikeBand.y0, side.bikeBand.y1)}
+            width={block.length}
+            height={side.bikeBand.width}
+            fill={palette.bikeGreen}
+            opacity={0.82}
+          />,
+        ),
+      );
+    }
+    if (side.busBand && spec.busRedPaint) {
+      buckets.colored.push(
+        wrap(
+          block,
+          `${k}-bs-${side.sign}`,
+          <rect
+            x={x0}
+            y={Math.min(side.busBand.y0, side.busBand.y1)}
+            width={block.length}
+            height={side.busBand.width}
+            fill={palette.busRed}
+            opacity={0.82}
+          />,
+        ),
+      );
+    }
+  }
+
+  // 3. Concrete Bridge Parapet Walls, Median Barrier (if divided), OM-3 Hazard Markers & Approach W-Beam Guardrails!
   buckets.curbs.push(
     wrap(
       block,
       `${k}-parapets`,
       <g>
+        {hw > 0.5 && (mt === 'jersey_barrier' || mt === 'raised' || mt === 'cable_barrier' || mt === 'depressed_grass') && (
+          <rect
+            x={x0}
+            y={-hw * 0.72}
+            width={block.length}
+            height={hw * 1.44}
+            fill={UDOT_COLORS.barrierConcrete}
+            stroke="#475569"
+            strokeWidth={0.22}
+          />
+        )}
         {/* Concrete bridge parapets */}
         <rect x={bridgeStart - 2} y={layout.asphaltTop - 2.6} width={bridgeEnd - bridgeStart + 4} height={2.6} fill={UDOT_COLORS.barrierConcrete} stroke="#475569" strokeWidth={0.28} />
         <rect x={bridgeStart - 2} y={layout.asphaltBottom} width={bridgeEnd - bridgeStart + 4} height={2.6} fill={UDOT_COLORS.barrierConcrete} stroke="#475569" strokeWidth={0.28} />
@@ -392,31 +548,82 @@ export function renderBridgeRiverBlock(
             <RoadsideBarrierStrip x0={bridgeEnd + 2} x1={x1 - 1} y={layout.asphaltBottom + 1.3} type="guardrail" sign={1} />
           </>
         )}
+        {/* MUTCD OM-3 Bridge End Hazard Object Markers at parapet corners */}
+        <BridgeObjectMarker x={bridgeStart - 2.2} y={layout.asphaltTop - 1.3} />
+        <BridgeObjectMarker x={bridgeEnd + 2.2} y={layout.asphaltTop - 1.3} />
+        <BridgeObjectMarker x={bridgeStart - 2.2} y={layout.asphaltBottom + 1.3} />
+        <BridgeObjectMarker x={bridgeEnd + 2.2} y={layout.asphaltBottom + 1.3} />
       </g>,
     ),
   );
 
-  // 4. Roadway lane lines & centerline across bridge
-  const mk: React.ReactNode[] = [
-    <line key="cl1" x1={x0} y1={-0.35} x2={x1} y2={-0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />,
-    <line key="cl2" x1={x0} y1={0.35} x2={x1} y2={0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />,
-    <line key="ed1" x1={x0} y1={layout.asphaltTop + 0.5} x2={x1} y2={layout.asphaltTop + 0.5} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />,
-    <line key="ed2" x1={x0} y1={layout.asphaltBottom - 0.5} x2={x1} y2={layout.asphaltBottom - 0.5} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />,
-  ];
+  // 4. Centerline / Median lines, Travel lane lines, and 6" White Shoulder Edge Lines (at travelway/shoulder boundary!)
+  const topShoulderEdgeY = layout.top.shoulderBand ? layout.top.shoulderBand.y0 : layout.asphaltTop + 0.5;
+  const botShoulderEdgeY = layout.bottom.shoulderBand ? layout.bottom.shoulderBand.y0 : layout.asphaltBottom - 0.5;
+  const mk: React.ReactNode[] = [];
+
+  if (hw > 0.5) {
+    mk.push(
+      <line key="med1" x1={x0} y1={-hw - 0.35} x2={x1} y2={-hw - 0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.edge6in} />,
+      <line key="med2" x1={x0} y1={hw + 0.35} x2={x1} y2={hw + 0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.edge6in} />,
+    );
+  } else {
+    mk.push(
+      <line key="cl1" x1={x0} y1={-0.35} x2={x1} y2={-0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />,
+      <line key="cl2" x1={x0} y1={0.35} x2={x1} y2={0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />,
+    );
+  }
+
+  mk.push(
+    <line key="ed-top" x1={x0} y1={topShoulderEdgeY} x2={x1} y2={topShoulderEdgeY} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />,
+    <line key="ed-bot" x1={x0} y1={botShoulderEdgeY} x2={x1} y2={botShoulderEdgeY} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />,
+  );
+
   for (const side of [layout.top, layout.bottom]) {
+    const spec = side.sign === -1 ? block.profile.top : block.profile.bottom;
+    if (side.hovBand) {
+      mk.push(
+        <line key={`hov-${side.sign}`} x1={x0} y1={side.hovBand.y1} x2={x1} y2={side.hovBand.y1} stroke={palette.white} strokeWidth={MUTCD_LINE.wide8in} />,
+      );
+    }
     for (let i = 0; i < side.travelLaneBands.length - 1; i++) {
       const y = side.travelLaneBands[i].y1;
       mk.push(
         <line key={`bl-${side.sign}-${i}`} x1={x0} y1={y} x2={x1} y2={y} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="10 30" />,
       );
     }
+    if (side.bikeBand) {
+      mk.push(
+        <line key={`bke-${side.sign}`} x1={x0} y1={side.bikeBand.y0} x2={x1} y2={side.bikeBand.y0} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />,
+      );
+    }
+    // Approach shoulder rumble strips outside the concrete bridge span
+    if (side.shoulderBand && spec.rumbleStrips) {
+      const edY = side.shoulderBand.y0;
+      for (let rx = x0 + 1.5; rx < x1 - 1; rx += 1.6) {
+        if (rx > bridgeStart - 1.5 && rx < bridgeEnd + 1.5) continue;
+        mk.push(
+          <line
+            key={`rm-${side.sign}-${rx.toFixed(1)}`}
+            x1={rx}
+            y1={edY + side.sign * 0.6}
+            x2={rx}
+            y2={edY + side.sign * 1.5}
+            stroke="rgba(26, 34, 48, 0.45)"
+            strokeWidth={0.42}
+          />,
+        );
+      }
+    }
   }
   buckets.markings.push(wrap(block, `${k}-mk`, <g>{mk}</g>));
 }
 
 /**
- * 4. Utah Canyon Runaway Truck Ramp (Emergency Escape Ramp — I-80 Parleys / US-40 / I-70).
- * Highway mainline + red/white checkered approach + loose-gravel arrester bed + deceleration markers + end berm!
+ * 4. Utah Canyon Runaway Truck Ramp (Emergency Escape Ramp — AASHTO Green Book Sec. 3.4.4 / MUTCD Sec. 2C.15).
+ * Highway mainline w/ marked paved shoulders + seamless paved diverge throat off outside travel lane
+ * + dotted edge extension + chevron neutral gore + flush full-width red/white checkered entrance pad
+ * + loose pea-gravel arrester bed + deceleration distance markers + sand-barrel end berm!
  */
 export function renderRunawayTruckRampBlock(
   block: RoadBlock,
@@ -426,50 +633,184 @@ export function renderRunawayTruckRampBlock(
   const halfLen = block.length / 2;
   const x0 = -halfLen;
   const x1 = halfLen;
+  const len = block.length;
   const layout = computeCrossSectionLayout(block.profile);
+  const hw = layout.medianHalfWidth;
   const sign = block.escapeRampSide === 'top' ? -1 : 1;
-  const yEdge = sign === 1 ? layout.asphaltBottom : layout.asphaltTop;
-  const yAbs = Math.abs(yEdge);
+  const rampSideLayout = sign === 1 ? layout.bottom : layout.top;
+  const oppSideLayout = sign === 1 ? layout.top : layout.bottom;
+  const yTravelAbs = Math.abs(
+    rampSideLayout.shoulderBand ? rampSideLayout.shoulderBand.y0 : rampSideLayout.asphaltEdge - sign * 0.5,
+  );
+  const yAsphAbs = Math.abs(rampSideLayout.asphaltEdge);
+  const oppShoulderEdgeY = oppSideLayout.shoulderBand
+    ? oppSideLayout.shoulderBand.y0
+    : oppSideLayout.asphaltEdge - oppSideLayout.sign * 0.5;
   const k = `rtr-${block.id}`;
 
-  // Mainline highway asphalt
+  // Seamless ramp diverge coordinates (scaled proportionally to block length so throat & gravel bed always fit & connect!)
+  const xDivOuter = x0 + Math.max(4, len * 0.06); // outer edge flares smoothly from yAsphAbs (ZERO vertical step!)
+  const xGoreApex = x0 + Math.max(18, len * 0.25); // neutral gore apex right on yTravelAbs
+  const xGoreEnd = xGoreApex + 11;
+  const xBedStart = x0 + Math.max(36, len * 0.41);
+  const xBedEnd = x1 - 5.5;
+  const rampW = 14; // 14 ft wide escape ramp throat & arrester bed
+  const yBedIn0 = yAsphAbs + 4.5;
+  const yBedOut0 = yBedIn0 + rampW;
+  const bedDrop = Math.max(8, (xBedEnd - xBedStart) * 0.22);
+  const yBedIn1 = yBedIn0 + bedDrop;
+  const yBedOut1 = yBedOut0 + bedDrop;
+
+  // Threshold checkerboard geometry aligned flush along [xBedStart - 7.5 .. xBedStart] across the full 14' throat
+  const throatAngleRad = Math.atan2(yBedOut0 - yAsphAbs, xBedStart - xDivOuter);
+  const throatAngleDeg = (throatAngleRad * 180) / Math.PI;
+
+  // 1. Mainline highway asphalt, paved shoulders & connected escape ramp throat + gravel arrester bed
   buckets.asphalt.push(
     wrap(
       block,
       `${k}-asph`,
       <g>
-        <rect x={x0} y={layout.asphaltTop} width={block.length} height={layout.asphaltWidth} fill={palette.asphalt} />
-        {/* Diverging paved escape ramp throat */}
+        <rect x={x0} y={layout.asphaltTop} width={len} height={layout.asphaltWidth} fill={palette.asphalt} />
+        {/* Opposite-side paved shoulder */}
+        {oppSideLayout.shoulderBand && (
+          <rect
+            x={x0}
+            y={Math.min(oppSideLayout.shoulderBand.y0, oppSideLayout.shoulderBand.y1)}
+            width={len}
+            height={oppSideLayout.shoulderBand.width}
+            fill={palette.shoulder}
+          />
+        )}
+        {/* Ramp-side paved shoulder (continuous upstream & downstream of diverge throat) */}
+        {rampSideLayout.shoulderBand && (
+          <rect
+            x={x0}
+            y={Math.min(rampSideLayout.shoulderBand.y0, rampSideLayout.shoulderBand.y1)}
+            width={len}
+            height={rampSideLayout.shoulderBand.width}
+            fill={palette.shoulder}
+          />
+        )}
+
+        {/* Diverging paved escape ramp throat — starts flush at (xDivOuter, yTravelAbs) -> (xBedStart, yBedIn0..yBedOut0) */}
         <g transform={`scale(1 ${sign})`}>
           <polygon
-            points={`${x0 + 6},${yAbs - 0.5} ${x0 + 36},${yAbs + 10} ${x0 + 36},${yAbs + 24} ${x0 + 6},${yAbs + 12}`}
+            points={`${xDivOuter},${yTravelAbs} ${xGoreApex},${yTravelAbs} ${xBedStart + 0.5},${yBedIn0} ${xBedStart + 0.5},${yBedOut0} ${xDivOuter},${yAsphAbs}`}
             fill={palette.asphalt}
           />
-          {/* Deep loose-aggregate gravel arrester bed */}
+          {/* Deep loose-aggregate pea-gravel arrester bed — exact vertex match at xBedStart! */}
           <polygon
-            points={`${x0 + 35},${yAbs + 10} ${x1 - 4},${yAbs + 20} ${x1 - 4},${yAbs + 36} ${x0 + 35},${yAbs + 24}`}
+            points={`${xBedStart},${yBedIn0} ${xBedEnd},${yBedIn1} ${xBedEnd},${yBedOut1} ${xBedStart},${yBedOut0}`}
             fill={palette.gravel}
             stroke="#786E60"
-            strokeWidth={0.45}
+            strokeWidth={0.5}
           />
-          {/* End containment earth berm + crash cushion barrels */}
-          <rect x={x1 - 6} y={yAbs + 19} width={5.5} height={18} rx={1.8} fill="#8F7C66" stroke="#5A4C3C" strokeWidth={0.35} />
-          {[yAbs + 22, yAbs + 26, yAbs + 30, yAbs + 34].map((by, idx) => (
-            <circle key={idx} cx={x1 - 6.8} cy={by} r={1.2} fill="#F5C400" stroke="#1A2230" strokeWidth={0.22} />
+          {/* End containment earth mound + yellow sand-barrel crash attenuator array */}
+          <rect
+            x={xBedEnd - 0.5}
+            y={yBedIn1 - 1.2}
+            width={5.6}
+            height={rampW + 2.4}
+            rx={1.8}
+            fill="#8F7C66"
+            stroke="#5A4C3C"
+            strokeWidth={0.35}
+          />
+          {[0.16, 0.39, 0.62, 0.85].map((f, idx) => (
+            <circle
+              key={idx}
+              cx={xBedEnd - 1.3}
+              cy={yBedIn1 + f * rampW}
+              r={1.15}
+              fill="#F5C400"
+              stroke="#1A2230"
+              strokeWidth={0.22}
+            />
           ))}
         </g>
       </g>,
     ),
   );
 
-  // Red & White checkered runaway truck ramp approach band (aligned along ramp angle flush from shoulder)
-  const checkers: React.ReactNode[] = [];
-  for (let i = 0; i < 6; i++) {
-    const cx = i * 3.0;
-    checkers.push(
-      <rect key={`c1-${i}`} x={cx} y={0} width={3.0} height={2.8} fill={i % 2 === 0 ? '#DC2626' : '#FFFFFF'} />,
-      <rect key={`c2-${i}`} x={cx} y={2.8} width={3.0} height={2.8} fill={i % 2 === 0 ? '#FFFFFF' : '#DC2626'} />,
+  // If divided median exists on mainline, draw median barrier/island
+  if (hw > 0.5 && (block.profile.medianType === 'jersey_barrier' || block.profile.medianType === 'raised')) {
+    buckets.curbs.push(
+      wrap(
+        block,
+        `${k}-med`,
+        <rect x={x0} y={-hw * 0.72} width={len} height={hw * 1.44} fill={UDOT_COLORS.barrierConcrete} stroke="#6C7178" strokeWidth={0.2} />,
+      ),
     );
+  }
+
+  // Full-width 2-row red & white checkered threshold pad spanning 14 ft throat width right into gravel bed
+  const checkerCols = 2;
+  const checkerRows = 5;
+  const cellLen = 3.2;
+  const cellW = (rampW - 0.8) / checkerRows;
+  const checkers: React.ReactNode[] = [];
+  for (let c = 0; c < checkerCols; c++) {
+    for (let r = 0; r < checkerRows; r++) {
+      checkers.push(
+        <rect
+          key={`ck-${c}-${r}`}
+          x={-checkerCols * cellLen + c * cellLen}
+          y={-rampW / 2 + 0.4 + r * cellW}
+          width={cellLen}
+          height={cellW}
+          fill={(c + r) % 2 === 0 ? '#DC2626' : '#FFFFFF'}
+        />,
+      );
+    }
+  }
+
+  const mk: React.ReactNode[] = [];
+  // Centerline / median lines
+  if (hw > 0.5) {
+    mk.push(
+      <line key="my1" x1={x0} y1={-hw - 0.35} x2={x1} y2={-hw - 0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.edge6in} />,
+      <line key="my2" x1={x0} y1={hw + 0.35} x2={x1} y2={hw + 0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.edge6in} />,
+    );
+  } else {
+    mk.push(
+      <line key="cl1" x1={x0} y1={-0.35} x2={x1} y2={-0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />,
+      <line key="cl2" x1={x0} y1={0.35} x2={x1} y2={0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />,
+    );
+  }
+
+  // Opposite-side continuous 6" white shoulder edge line
+  mk.push(
+    <line key="ed-opp" x1={x0} y1={oppShoulderEdgeY} x2={x1} y2={oppShoulderEdgeY} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />,
+  );
+
+  // All travel lane lines on BOTH sides + shoulder rumble strips
+  for (const side of [layout.top, layout.bottom]) {
+    const spec = side.sign === -1 ? block.profile.top : block.profile.bottom;
+    for (let i = 0; i < side.travelLaneBands.length - 1; i++) {
+      const y = side.travelLaneBands[i].y1;
+      mk.push(
+        <line key={`tl-${side.sign}-${i}`} x1={x0} y1={y} x2={x1} y2={y} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="10 30" />,
+      );
+    }
+    if (side.shoulderBand && spec.rumbleStrips) {
+      const edY = side.shoulderBand.y0;
+      for (let rx = x0 + 1.5; rx < x1 - 1; rx += 1.8) {
+        // Pause rumble strips across the open escape-ramp diverge mouth!
+        if (side.sign === sign && rx >= xDivOuter - 1 && rx <= xGoreEnd + 1) continue;
+        mk.push(
+          <line
+            key={`rm-${side.sign}-${rx.toFixed(1)}`}
+            x1={rx}
+            y1={edY + side.sign * 0.55}
+            x2={rx}
+            y2={edY + side.sign * 1.45}
+            stroke="rgba(30, 33, 38, 0.45)"
+            strokeWidth={0.42}
+          />,
+        );
+      }
+    }
   }
 
   buckets.markings.push(
@@ -477,41 +818,89 @@ export function renderRunawayTruckRampBlock(
       block,
       `${k}-mk`,
       <g>
-        {/* Mainline lines */}
-        <line x1={x0} y1={-0.35} x2={x1} y2={-0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />
-        <line x1={x0} y1={0.35} x2={x1} y2={0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />
-        <line x1={x0} y1={layout.asphaltTop + 0.5} x2={x1} y2={layout.asphaltTop + 0.5} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />
-        <line x1={x0} y1={layout.asphaltBottom - 0.5} x2={x1} y2={layout.asphaltBottom - 0.5} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />
-        {layout.bottom.travelLaneBands.length > 1 && (
-          <line x1={x0} y1={layout.bottom.travelLaneBands[0].y1} x2={x1} y2={layout.bottom.travelLaneBands[0].y1} stroke={palette.white} strokeWidth={MUTCD_LINE.normal4in} strokeDasharray="10 30" />
-        )}
+        {mk}
 
+        {/* Escape-ramp side shoulder edge line, dotted diverge opening, chevron gore, ramp edges & arrester bed details */}
         <g transform={`scale(1 ${sign})`}>
-          <g transform={`translate(${x0 + 16} ${yAbs + 4.5}) rotate(18)`}>
+          {/* Upstream 6" white shoulder edge line leading to diverge */}
+          <line x1={x0} y1={yTravelAbs} x2={xDivOuter} y2={yTravelAbs} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />
+          {/* 8" dotted white edge-extension line across escape ramp opening (MUTCD Sec. 3B.08) */}
+          <line
+            x1={xDivOuter}
+            y1={yTravelAbs}
+            x2={xGoreApex}
+            y2={yTravelAbs}
+            stroke={palette.white}
+            strokeWidth={MUTCD_LINE.wide8in}
+            strokeDasharray="3 6"
+          />
+          {/* Downstream 6" white mainline shoulder edge line continuing past neutral gore */}
+          <line x1={xGoreApex} y1={yTravelAbs} x2={x1} y2={yTravelAbs} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />
+
+          {/* Triangular Neutral Gore + diagonal white chevrons between mainline shoulder & escape throat */}
+          <polyline
+            points={`${xGoreEnd},${yTravelAbs} ${xGoreApex},${yTravelAbs} ${xBedStart},${yBedIn0}`}
+            fill="none"
+            stroke={palette.white}
+            strokeWidth={MUTCD_LINE.wide8in}
+          />
+          {[0.38, 0.68].map((t, idx) => {
+            const gx = xGoreApex + t * (xGoreEnd - xGoreApex);
+            const gyBot = yTravelAbs + t * (yBedIn0 - yTravelAbs) * 0.62;
+            return (
+              <polyline
+                key={`gc-${idx}`}
+                points={`${gx + 1.5},${yTravelAbs + 0.35} ${gx - 1.2},${(yTravelAbs + gyBot) / 2} ${gx + 1.5},${gyBot - 0.2}`}
+                fill="none"
+                stroke={palette.white}
+                strokeWidth={0.5}
+              />
+            );
+          })}
+
+          {/* Escape ramp throat outer 6" white edge line & inner 6" yellow left edge line (MUTCD Sec. 3B.06) */}
+          <line x1={xDivOuter} y1={yAsphAbs - 0.3} x2={xBedStart} y2={yBedOut0 - 0.3} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />
+          <line x1={xGoreEnd - 1} y1={yTravelAbs + (yBedIn0 - yTravelAbs) * 0.52} x2={xBedStart} y2={yBedIn0 + 0.35} stroke={palette.yellow} strokeWidth={MUTCD_LINE.edge6in} />
+
+          {/* Diverging guide arrow inside escape ramp throat */}
+          <MutcdArrow
+            x={(xDivOuter + xBedStart) * 0.48}
+            y={(yTravelAbs + (yBedIn0 + yBedOut0) / 2) * 0.5}
+            angle={throatAngleDeg}
+            kind="thru"
+            scale={0.68}
+            color={palette.white}
+          />
+
+          {/* Full-width red/white checkered entrance pad flush against gravel bed start */}
+          <g transform={`translate(${xBedStart - 0.4} ${(yBedIn0 + yBedOut0) / 2}) rotate(${throatAngleDeg})`}>
             {checkers}
           </g>
-          {/* Red-and-white border along arrester bed */}
-          <line x1={x0 + 35} y1={yAbs + 10} x2={x1 - 5} y2={yAbs + 20} stroke="#DC2626" strokeWidth={0.7} strokeDasharray="4 4" />
-          <line x1={x0 + 35} y1={yAbs + 24} x2={x1 - 5} y2={yAbs + 36} stroke="#DC2626" strokeWidth={0.7} strokeDasharray="4 4" />
+
+          {/* Red-and-white delineator borders along gravel arrester bed */}
+          <line x1={xBedStart} y1={yBedIn0} x2={xBedEnd} y2={yBedIn1} stroke="#DC2626" strokeWidth={0.75} strokeDasharray="4 3.5" />
+          <line x1={xBedStart} y1={yBedOut0} x2={xBedEnd} y2={yBedOut1} stroke="#DC2626" strokeWidth={0.75} strokeDasharray="4 3.5" />
+
           {/* Distance markers along arrester bed */}
           {[
-            { frac: 0.25, lbl: "100'" },
-            { frac: 0.55, lbl: "250'" },
-            { frac: 0.85, lbl: "400'" },
+            { frac: 0.22, lbl: "100'" },
+            { frac: 0.52, lbl: "250'" },
+            { frac: 0.82, lbl: "400'" },
           ].map((m, idx) => {
-            const mx = x0 + 36 + m.frac * (x1 - x0 - 44);
-            const my = yAbs + 17 + m.frac * 11;
+            const mx = xBedStart + m.frac * (xBedEnd - xBedStart);
+            const my = (yBedIn0 + yBedOut0) / 2 + m.frac * bedDrop;
             return (
               <g key={idx} transform={`translate(${mx} ${my}) scale(1 ${sign})`}>
-                <text x={0} y={0} fill="#1A2230" fontSize={2.0} fontWeight={800} fontFamily="JetBrains Mono, monospace">
+                <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fill="#1A2230" fontSize={2.0} fontWeight={800} fontFamily="JetBrains Mono, monospace">
                   {m.lbl}
                 </text>
               </g>
             );
           })}
+
           {/* Non-overlapping pill callout cleanly below the gravel bed */}
-          <g transform={`translate(${x0 + 62} ${yAbs + 38.5}) scale(1 ${sign})`}>
-            <rect x={-23} y={-2.3} width={46} height={4.6} rx={1.0} fill="rgba(153, 27, 27, 0.92)" />
+          <g transform={`translate(${(xBedStart + xBedEnd) / 2} ${yBedOut1 + 4.8}) scale(1 ${sign})`}>
+            <rect x={-23.5} y={-2.3} width={47} height={4.6} rx={1.0} fill="rgba(153, 27, 27, 0.92)" />
             <text
               x={0}
               y={0.15}
@@ -533,7 +922,8 @@ export function renderRunawayTruckRampBlock(
 
 /**
  * 5. Winding Utah Canyon Driving Roadway — parametric S-curve spline canyon road
- * with Utah sandstone/granite rock-cut cliff face, valley river/drop-off, rumble strips, and roadside barrier!
+ * with sculpted Utah sandstone/granite rock-cut cliff face (no road-like dashes!), natural flowing valley river,
+ * paved shoulders, milled centerline & shoulder rumble strips, and posted W-beam roadside barrier!
  */
 export function renderCanyonRoadBlock(
   block: RoadBlock,
@@ -551,15 +941,13 @@ export function renderCanyonRoadBlock(
   const k = `cyn-${block.id}`;
 
   // Smooth C1 sinusoidal canyon centerline y(t) where y(0)=0, y(1)=0 so ends connect seamlessly to straight ports!
-  const samples = 40;
-  const centerPts: { x: number; y: number; nx: number; ny: number; t: number }[] = [];
+  const samples = 44;
+  const centerPts: { x: number; y: number; ux: number; uy: number; nx: number; ny: number; t: number }[] = [];
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
     const x = x0 + t * block.length;
-    // Windowed sine: sin(2*pi*waves*t) * sin(pi*t) starts & ends smoothly at y=0 with tangent=0!
     const env = Math.sin(Math.PI * t);
     const y = amp * Math.sin(2 * Math.PI * waves * t) * Math.pow(env, 0.75);
-    // Finite difference derivative for unit normal
     const dt = 0.002;
     const t2 = Math.min(1, t + dt);
     const t1 = Math.max(0, t - dt);
@@ -568,13 +956,24 @@ export function renderCanyonRoadBlock(
     const dx = (t2 - t1) * block.length;
     const dy = y2 - y1;
     const mag = Math.hypot(dx, dy) || 1;
-    centerPts.push({ x, y, nx: -dy / mag, ny: dx / mag, t });
+    centerPts.push({ x, y, ux: dx / mag, uy: dy / mag, nx: -dy / mag, ny: dx / mag, t });
   }
 
   const offsetPath = (off: number) =>
     centerPts
       .map((p, i) => `${i === 0 ? 'M' : 'L'} ${(p.x + p.nx * off).toFixed(2)} ${(p.y + p.ny * off).toFixed(2)}`)
       .join(' ');
+
+  const subOffsetPath = (iStart: number, iEnd: number, offFn: (t: number) => number, bendFn?: (t: number) => number) => {
+    const slice = centerPts.slice(iStart, iEnd + 1);
+    return slice
+      .map((p, idx) => {
+        const off = offFn(p.t);
+        const b = bendFn ? bendFn(p.t) : 0;
+        return `${idx === 0 ? 'M' : 'L'} ${(p.x + p.nx * off).toFixed(2)} ${(p.y + p.ny * off + b).toFixed(2)}`;
+      })
+      .join(' ');
+  };
 
   const stripPolygon = (offA: number, offB: number) => {
     const fwd = centerPts.map((p) => `${(p.x + p.nx * offA).toFixed(2)},${(p.y + p.ny * offA).toFixed(2)}`);
@@ -584,24 +983,39 @@ export function renderCanyonRoadBlock(
     return `${fwd.join(' ')} ${rev.join(' ')}`;
   };
 
-  // 1. Canyon Rock Cliff Wall & Optional Canyon River on Landscape layer
+  // Helper to build organic sculpted rock-strata shelf polygon (no dashed lines!)
+  const rockShelfPolygon = (baseOff: number, depthSign: -1 | 1) => {
+    const outer = centerPts.map((p, idx) => {
+      const jag = Math.sin(idx * 1.7) * 2.1 + Math.cos(idx * 0.9) * 1.4;
+      const off = baseOff + depthSign * (11 + jag);
+      return `${(p.x + p.nx * off).toFixed(2)},${(p.y + p.ny * off).toFixed(2)}`;
+    });
+    const inner = [...centerPts].reverse().map((p, idx) => {
+      const jag = Math.cos(idx * 1.3) * 1.2;
+      const off = baseOff + depthSign * (3.5 + jag);
+      return `${(p.x + p.nx * off).toFixed(2)},${(p.y + p.ny * off).toFixed(2)}`;
+    });
+    return `${outer.join(' ')} ${inner.join(' ')}`;
+  };
+
+  // 1. Canyon Rock Cliff Wall & Natural Flowing Valley River on Landscape layer
   const landNodes: React.ReactNode[] = [];
   if (rockSide === 'top' || rockSide === 'both') {
     landNodes.push(
-      <polygon key="rk-t" points={stripPolygon(layout.asphaltTop - 24, layout.asphaltTop - 2)} fill={palette.rock} stroke="#6E5A4B" strokeWidth={0.4} />,
-      <path key="rk-t-c1" d={offsetPath(layout.asphaltTop - 8)} fill="none" stroke="rgba(68, 52, 40, 0.35)" strokeWidth={0.6} strokeDasharray="6 4" />,
-      <path key="rk-t-c2" d={offsetPath(layout.asphaltTop - 16)} fill="none" stroke="rgba(68, 52, 40, 0.4)" strokeWidth={0.75} strokeDasharray="9 5" />,
+      <polygon key="rk-t" points={stripPolygon(layout.asphaltTop - 25, layout.asphaltTop - 2)} fill={palette.rock} stroke="#6E5A4B" strokeWidth={0.4} />,
+      <polygon key="rk-t-shelf1" points={rockShelfPolygon(layout.asphaltTop - 4, -1)} fill="rgba(76, 56, 42, 0.18)" />,
+      <polygon key="rk-t-shelf2" points={rockShelfPolygon(layout.asphaltTop - 11, -1)} fill="rgba(255, 244, 230, 0.12)" />,
     );
   }
   if (rockSide === 'bottom' || rockSide === 'both') {
     landNodes.push(
-      <polygon key="rk-b" points={stripPolygon(layout.asphaltBottom + 2, layout.asphaltBottom + 24)} fill={palette.rock} stroke="#6E5A4B" strokeWidth={0.4} />,
+      <polygon key="rk-b" points={stripPolygon(layout.asphaltBottom + 2, layout.asphaltBottom + 25)} fill={palette.rock} stroke="#6E5A4B" strokeWidth={0.4} />,
+      <polygon key="rk-b-shelf1" points={rockShelfPolygon(layout.asphaltBottom + 4, 1)} fill="rgba(76, 56, 42, 0.18)" />,
     );
   }
   if (riverSide === 'bottom' || riverSide === 'top') {
     const s = riverSide === 'bottom' ? 1 : -1;
     const edge = s === 1 ? layout.asphaltBottom : layout.asphaltTop;
-    // Smoothly curve valley river outward toward the bridge crossing on the east end so it never chops off bluntly!
     const riverBend = (t: number) => (t > 0.72 ? s * 22 * Math.pow((t - 0.72) / 0.28, 2) : 0);
     const riverPoly = (d0: number, d1: number) => {
       const fwd = centerPts.map((p) => {
@@ -614,49 +1028,158 @@ export function renderCanyonRoadBlock(
       });
       return `${fwd.join(' ')} ${rev.join(' ')}`;
     };
-    const riverMidPath = centerPts
-      .map((p, i) => {
-        const b = riverBend(p.t);
-        return `${i === 0 ? 'M' : 'L'} ${(p.x + p.nx * (edge + s * 14)).toFixed(2)} ${(p.y + p.ny * (edge + s * 14) + b).toFixed(2)}`;
-      })
-      .join(' ');
+
     landNodes.push(
-      <polygon key="cr-bank" points={riverPoly(4, 23)} fill="#AFA390" />,
-      <polygon key="cr-water" points={riverPoly(6.5, 20.5)} fill={palette.water} />,
-      <path key="cr-rip" d={riverMidPath} fill="none" stroke="rgba(235, 248, 255, 0.55)" strokeWidth={0.45} strokeDasharray="5 7" />,
+      <polygon key="cr-bank" points={riverPoly(4, 23.5)} fill="#AFA390" stroke="#8B7E6D" strokeWidth={0.32} />,
+      <polygon key="cr-water" points={riverPoly(6.5, 21)} fill={palette.water} />,
+      // Soft organic staggered water current ribbons (varied lateral offsets & curved tapers — never looks like lane dashes!)
+      <path
+        key="cr-sheen-1"
+        d={subOffsetPath(3, 13, (t) => edge + s * (10.5 + Math.sin(t * 18) * 1.1), riverBend)}
+        fill="none"
+        stroke="rgba(235, 248, 255, 0.34)"
+        strokeWidth={0.42}
+        strokeLinecap="round"
+      />,
+      <path
+        key="cr-sheen-2"
+        d={subOffsetPath(10, 22, (t) => edge + s * (16.5 + Math.cos(t * 15) * 1.2), riverBend)}
+        fill="none"
+        stroke="rgba(235, 248, 255, 0.28)"
+        strokeWidth={0.38}
+        strokeLinecap="round"
+      />,
+      <path
+        key="cr-sheen-3"
+        d={subOffsetPath(20, 31, (t) => edge + s * (12.2 + Math.sin(t * 16) * 1.0), riverBend)}
+        fill="none"
+        stroke="rgba(235, 248, 255, 0.34)"
+        strokeWidth={0.42}
+        strokeLinecap="round"
+      />,
+      <path
+        key="cr-sheen-4"
+        d={subOffsetPath(29, 40, (t) => edge + s * (17.2 + Math.cos(t * 14) * 1.1), riverBend)}
+        fill="none"
+        stroke="rgba(235, 248, 255, 0.3)"
+        strokeWidth={0.38}
+        strokeLinecap="round"
+      />,
     );
   }
   buckets.landscape.push(wrap(block, `${k}-land`, <g>{landNodes}</g>));
 
-  // 2. Winding Asphalt Ribbon
+  // 2. Winding Asphalt Ribbon + Distinct Paved Shoulder Strips
   buckets.asphalt.push(
-    wrap(block, `${k}-asph`, <polygon points={stripPolygon(layout.asphaltTop, layout.asphaltBottom)} fill={palette.asphalt} />),
+    wrap(
+      block,
+      `${k}-asph`,
+      <g>
+        <polygon points={stripPolygon(layout.asphaltTop, layout.asphaltBottom)} fill={palette.asphalt} />
+        {layout.top.shoulderBand && (
+          <polygon
+            points={stripPolygon(layout.asphaltTop, layout.top.shoulderBand.y0)}
+            fill={palette.shoulder}
+          />
+        )}
+        {layout.bottom.shoulderBand && (
+          <polygon
+            points={stripPolygon(layout.bottom.shoulderBand.y0, layout.asphaltBottom)}
+            fill={palette.shoulder}
+          />
+        )}
+      </g>,
+    ),
   );
 
-  // 3. Continuous Roadside Barrier along valley/dropoff edge
+  // 3. Continuous Roadside Barrier w/ Steel Posts & Yellow Terminal Heads along valley/dropoff edge
   if (barrier !== 'none') {
     const bSide = riverSide !== 'none' ? (riverSide === 'bottom' ? 1 : -1) : rockSide === 'top' ? 1 : -1;
-    const bOff = bSide === 1 ? layout.asphaltBottom + 1.2 : layout.asphaltTop - 1.2;
+    const bOff = bSide === 1 ? layout.asphaltBottom + 1.25 : layout.asphaltTop - 1.25;
     const bColor = barrier === 'concrete' ? UDOT_COLORS.barrierConcrete : barrier === 'cable' ? '#94A3B8' : '#C6CDD4';
+    const postTicks: React.ReactNode[] = [];
+    if (barrier === 'guardrail' || barrier === 'cable') {
+      for (let i = 1; i < centerPts.length - 1; i += 2) {
+        const p = centerPts[i];
+        const px = p.x + p.nx * bOff;
+        const py = p.y + p.ny * bOff;
+        postTicks.push(
+          <circle key={`gp-${i}`} cx={px} cy={py} r={0.42} fill="#334155" />,
+        );
+      }
+    }
+    const pStart = centerPts[1];
+    const pEnd = centerPts[centerPts.length - 2];
     buckets.curbs.push(
       wrap(
         block,
         `${k}-bar`,
         <g>
-          <path d={offsetPath(bOff)} fill="none" stroke="#475569" strokeWidth={barrier === 'concrete' ? 2.2 : 1.3} />
+          <path d={offsetPath(bOff)} fill="none" stroke="#475569" strokeWidth={barrier === 'concrete' ? 2.2 : 1.35} />
           <path d={offsetPath(bOff)} fill="none" stroke={bColor} strokeWidth={barrier === 'concrete' ? 1.5 : 0.85} strokeDasharray={barrier === 'delineators' ? '1.5 6' : undefined} />
+          {postTicks}
+          {barrier === 'guardrail' && (
+            <>
+              <rect x={pStart.x + pStart.nx * bOff - 1.0} y={pStart.y + pStart.ny * bOff - 0.85} width={2.0} height={1.7} rx={0.3} fill="#F5C400" stroke="#1A2230" strokeWidth={0.2} />
+              <rect x={pEnd.x + pEnd.nx * bOff - 1.0} y={pEnd.y + pEnd.ny * bOff - 0.85} width={2.0} height={1.7} rx={0.3} fill="#F5C400" stroke="#1A2230" strokeWidth={0.2} />
+            </>
+          )}
         </g>,
       ),
     );
   }
 
-  // 4. Centerline double yellow (no-passing canyon curve) + white edges + lane lines
+  // 4. Centerline double yellow + 6" white shoulder edge lines + lane lines + milled rumble strips
+  const topEdOff = layout.top.shoulderBand ? layout.top.shoulderBand.y0 : layout.asphaltTop + 0.5;
+  const botEdOff = layout.bottom.shoulderBand ? layout.bottom.shoulderBand.y0 : layout.asphaltBottom - 0.5;
   const mk: React.ReactNode[] = [
     <path key="cy1" d={offsetPath(-0.36)} fill="none" stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />,
     <path key="cy2" d={offsetPath(0.36)} fill="none" stroke={palette.yellow} strokeWidth={MUTCD_LINE.normal4in} />,
-    <path key="et" d={offsetPath(layout.top.shoulderBand ? layout.top.shoulderBand.y0 : layout.asphaltTop + 0.5)} fill="none" stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />,
-    <path key="eb" d={offsetPath(layout.bottom.shoulderBand ? layout.bottom.shoulderBand.y0 : layout.asphaltBottom - 0.5)} fill="none" stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />,
+    <path key="et" d={offsetPath(topEdOff)} fill="none" stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />,
+    <path key="eb" d={offsetPath(botEdOff)} fill="none" stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />,
   ];
+
+  // Milled centerline & shoulder rumble strips sampled perpendicular to the canyon spline
+  if (block.profile.centerlineRumbleStrips) {
+    for (let i = 1; i < centerPts.length; i++) {
+      const p = centerPts[i];
+      mk.push(
+        <line
+          key={`crm-${i}`}
+          x1={p.x - p.nx * 0.62}
+          y1={p.y - p.ny * 0.62}
+          x2={p.x + p.nx * 0.62}
+          y2={p.y + p.ny * 0.62}
+          stroke="rgba(26, 34, 48, 0.42)"
+          strokeWidth={0.42}
+        />,
+      );
+    }
+  }
+  for (const [side, spec, edOff] of [
+    [layout.top, block.profile.top, topEdOff],
+    [layout.bottom, block.profile.bottom, botEdOff],
+  ] as const) {
+    if (side.shoulderBand && spec.rumbleStrips) {
+      for (let i = 1; i < centerPts.length; i++) {
+        const p = centerPts[i];
+        const r0 = edOff + side.sign * 0.55;
+        const r1 = edOff + side.sign * 1.45;
+        mk.push(
+          <line
+            key={`srm-${side.sign}-${i}`}
+            x1={p.x + p.nx * r0}
+            y1={p.y + p.ny * r0}
+            x2={p.x + p.nx * r1}
+            y2={p.y + p.ny * r1}
+            stroke="rgba(30, 33, 38, 0.42)"
+            strokeWidth={0.42}
+          />,
+        );
+      }
+    }
+  }
+
   for (const side of [layout.top, layout.bottom]) {
     for (let i = 0; i < side.travelLaneBands.length - 1; i++) {
       mk.push(

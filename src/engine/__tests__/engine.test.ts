@@ -4,7 +4,7 @@ import { getBlockPorts } from '../ports';
 import { computeEffectiveSheetScale } from '../scaleEngine';
 import { analyzePortTransition, createConnection, reconcileConnections } from '../snapAndConnect';
 import { mergeCustomBlocks, parseDesignJson, serializeDesignJson } from '../../export/projectIo';
-import { createDefaultBlock, PRESETS } from '../../standards/presets';
+import { createBlankProject, createDefaultBlock, PRESETS } from '../../standards/presets';
 import { runUdotComplianceCheck } from '../../standards/validator';
 import {
   computeTtcMetrics,
@@ -120,7 +120,10 @@ describe('RoadCraft TTC Studio Engine', () => {
     expect(dualPorts).toContain('ramp');
     expect(dualPorts).toContain('ramp_top');
 
-    expect(PRESETS.length).toBe(8);
+    expect(PRESETS.length).toBe(14);
+    expect(PRESETS.filter((p) => p.category === 'interstate').length).toBeGreaterThanOrEqual(4);
+    expect(PRESETS.filter((p) => p.category === 'intersection').length).toBeGreaterThanOrEqual(4);
+    expect(PRESETS.filter((p) => p.category === 'rural_highway').length).toBeGreaterThanOrEqual(4);
     for (const preset of PRESETS) {
       const state = preset.build();
       expect(state.blocks.length).toBeGreaterThanOrEqual(2);
@@ -129,6 +132,21 @@ describe('RoadCraft TTC Studio Engine', () => {
         expect(Number.isFinite(b.y)).toBe(true);
       }
     }
+
+    // Blank sheet project computes finite 6ft x 2ft world bounds with 0 blocks
+    const blank = createBlankProject();
+    expect(blank.blocks.length).toBe(0);
+    const blankEff = computeEffectiveSheetScale(blank.sheet, blank.blocks);
+    expect(blankEff.fitsOnSheet).toBe(true);
+    expect(blankEff.viewBoxWidthFt).toBeCloseTo(345.6, 3);
+
+    // Intersection with center Light Rail reserves >=14ft LRT median on EW ports
+    const lrtInt = createDefaultBlock('intersection_4way', 180, 60);
+    lrtInt.profile.lightRail = true;
+    lrtInt.lightRailAxis = 'ew';
+    const westPort = getBlockPorts(lrtInt).find((p) => p.portId === 'west')!;
+    expect(westPort.profile.medianType).toBe('light_rail');
+    expect(westPort.profile.medianWidth).toBeGreaterThanOrEqual(14);
   });
 
   it('computes 3-mode Scale Engine fit-to-page vs real-life overflow on I-15 Dual-Interchange', () => {
