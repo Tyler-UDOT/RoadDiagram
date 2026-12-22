@@ -1,0 +1,1045 @@
+import { CheckCircle2, Upload } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CanvasViewport } from './components/CanvasViewport';
+import { CorridorWizardModal } from './components/CorridorWizardModal';
+import { DesignLibraryModal, type DesignModalTab } from './components/DesignLibraryModal';
+const ExportModal = lazy(() => import('./components/ExportModal').then((m) => ({ default: m.ExportModal })));
+import { LeftPalette } from './components/LeftPalette';
+import { RightInspector } from './components/RightInspector';
+import { TopBar } from './components/TopBar';
+import { getBlockPorts } from './engine/ports';
+import { computeEffectiveSheetScale } from './engine/scaleEngine';
+import {
+  centerNetworkOffsets,
+  createConnection,
+  findSnapCandidate,
+  reconcileConnections,
+} from './engine/snapAndConnect';
+import { downloadSvgFile } from './export/exportSvg';
+import {
+  deleteSavedDesign,
+  listSavedDesigns,
+  loadDesignFile,
+  mergeCustomBlocks,
+  readAutosave,
+  readCustomBlocks,
+  saveDesignToLibrary,
+  writeAutosave,
+  writeCustomBlocks,
+  type ParsedDesignResult,
+  type SavedDesignEntry,
+} from './export/projectIo';
+import { LazyBoundary } from './components/LazyBoundary';
+import { prewarmTextureBundle } from './engine/textures';
+import { RoadMapSvg } from './renderer/RoadMapSvg';
+import {
+  createDefaultBlock,
+  createRoadsideAsset,
+  createWorkZoneOverlay,
+  nextId,
+  PRESETS,
+} from './standards/presets';
+import { runUdotComplianceCheck } from './standards/validator';
+import type {
+  BlockType,
+  Connection,
+  CustomBlockTemplate,
+  DimensionCallout,
+  EntranceRampType,
+  ExitRampType,
+  ProjectState,
+  RoadBlock,
+  RoadsideAsset,
+  RoadsideAssetKind,
+  ScaleMode,
+  SelectionState,
+  SheetSettings,
+  WorkZoneKind,
+  WorkZoneOverlay,
+} from './types/road';
+
+function getInitialProject(): ProjectState {
+  const saved = readAutosave();
+  if (saved) return saved;
+  return PRESETS[0].build();
+}
+
+export function App() {
+  const [project, setProject] = useState<ProjectState>(() => getInitialProject());
+  const [historyPast, setHistoryPast] = useState<ProjectState[]>([]);
+  const [historyFuture, setHistoryFuture] = useState<ProjectState[]>([]);
+  const [selection, setSelection] = useState<SelectionState>(null);
+  const [customBlocks, setCustomBlocks] = useState<CustomBlockTemplate[]>(() => readCustomBlocks());
+  const [savedDesigns, setSavedDesigns] = useState<SavedDesignEntry[]>(() => listSavedDesigns());
+  const [activeDesignId, setActiveDesignId] = useState<string | null>(null);
+  const [designModalOpen, setDesignModalOpen] = useState(false);
+  const [designModalTab, setDesignModalTab] = useState<DesignModalTab>('save');
+  const [pendingDropImport, setPendingDropImport] = useState<ParsedDesignResult | null>(null);
+  const [isWindowFileDrag, setIsWindowFileDrag] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [includeSolutionOnExport, setIncludeSolutionOnExport] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [dimToolActive, setDimToolActive] = useState(false);
+  const [pendingDimStart, setPendingDimStart] = useState<{ x: number; y: number } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const fitRef = useRef<(() => void) | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const fileDragCounterRef = useRef(0);
+
+  const assets = project.assets ?? [];
+  const dimensions = project.dimensions ?? [];
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    prewarmTextureBundle();
+  }, []);
+
+  useEffect(() => {
+    // Debounce longer (drags mutate project every frame) and serialize during idle time
+    // so JSON.stringify never competes with pointer handling.
+    let idleId: number | undefined;
+    const t = window.setTimeout(() => {
+      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number })
+        .requestIdleCallback;
+      if (ric) idleId = ric(() => writeAutosave(project), { timeout: 2000 });
+      else writeAutosave(project);
+    }, 700);
+    return () => {
+      window.clearTimeout(t);
+      if (idleId !== undefined) (window as unknown as { cancelIdleCallback?: (n: number) => void }).cancelIdleCallback?.(idleId);
+    };
+  }, [project]);
+
+  const commitProject = useCallback((next: ProjectState, recordHistory = true) => {
+    setProject((curr) => {
+      if (recordHistory) {
+        setHistoryPast((past) => [...past.slice(-29), curr]);
+        setHistoryFuture([]);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    setHistoryPast((past) => {
+      if (past.length === 0) return past;
+      const prev = past[past.length - 1];
+      setHistoryFuture((f) => [project, ...f.slice(0, 29)]);
+      setProject(prev);
+      setSelection(null);
+      return past.slice(0, -1);
+    });
+  }, [project]);
+
+  const handleRedo = useCallback(() => {
+    setHistoryFuture((future) => {
+      if (future.length === 0) return future;
+      const next = future[0];
+      setHistoryPast((p) => [...p.slice(-29), project]);
+      setProject(next);
+      setSelection(null);
+      return future.slice(1);
+    });
+  }, [project]);
+
+  const handleUpdateSheet = useCallback(
+    (patch: Partial<SheetSettings>) => {
+      commitProject({ ...project, sheet: { ...project.sheet, ...patch } }, false);
+    },
+    [project, commitProject],
+  );
+
+  const handleChangeScaleMode = useCallback(
+    (mode: ScaleMode) => {
+      commitProject({ ...project, sheet: { ...project.sheet, scaleMode: mode } }, true);
+      notify(
+        mode === 'fit_to_page'
+          ? 'Fit-to-Page Scale: entire network auto-scaled to printout'
+          : mode === 'real_life'
+            ? 'Real-Life 1:1 Scale active'
+            : 'Tabletop Training Scale active (miniature lane width locked)',
+      );
+    },
+    [project, commitProject, notify],
+  );
+
+  const handleLoadPreset = useCallback(
+    (presetId: string) => {
+      const preset = PRESETS.find((p) => p.id === presetId);
+      if (!preset) return;
+      const built = preset.build();
+      commitProject({
+        ...built,
+        sheet: {
+          ...built.sheet,
+          visualStyle: project.sheet.visualStyle,
+          uiMode: project.sheet.uiMode,
+        },
+      });
+      setSelection(null);
+      notify(`Loaded preset: ${preset.name}`);
+      setTimeout(() => fitRef.current?.(), 40);
+    },
+    [project.sheet.visualStyle, project.sheet.uiMode, commitProject, notify],
+  );
+
+  const handleUpdateBlock = useCallback(
+    (id: string, updater: (b: RoadBlock) => RoadBlock) => {
+      const updatedBlocks = project.blocks.map((b) => (b.id === id ? updater(b) : b));
+      const reconciled = reconcileConnections(updatedBlocks, project.connections);
+      commitProject({
+        ...project,
+        blocks: reconciled.blocks,
+        connections: reconciled.connections,
+      });
+    },
+    [project, commitProject],
+  );
+
+  const handleResizeBlock = useCallback(
+    (blockId: string, newLength: number, commit = false) => {
+      setProject((curr) => {
+        const updated = curr.blocks.map((b) => (b.id === blockId ? { ...b, length: newLength } : b));
+        const rec = reconcileConnections(updated, curr.connections);
+        if (commit) {
+          setHistoryPast((p) => [...p.slice(-29), curr]);
+          setHistoryFuture([]);
+        }
+        return { ...curr, blocks: rec.blocks, connections: rec.connections };
+      });
+    },
+    [],
+  );
+
+  const handleMoveDriveway = useCallback((blockId: string, drivewayId: string, newOffsetRatio: number) => {
+    setProject((curr) => ({
+      ...curr,
+      blocks: curr.blocks.map((b) =>
+        b.id === blockId
+          ? {
+              ...b,
+              driveways: (b.driveways ?? []).map((dw) =>
+                dw.id === drivewayId ? { ...dw, offsetRatio: newOffsetRatio } : dw,
+              ),
+            }
+          : b,
+      ),
+    }));
+  }, []);
+
+  const handleDeleteBlock = useCallback(
+    (id: string) => {
+      const idsToDelete = new Set<string>([id]);
+      if (selection?.type === 'block' && (selection.id === id || selection.extraIds?.includes(id))) {
+        idsToDelete.add(selection.id);
+        for (const ex of selection.extraIds ?? []) idsToDelete.add(ex);
+      }
+      const nextBlocks = project.blocks.filter((b) => !idsToDelete.has(b.id));
+      const nextConns = project.connections.filter(
+        (c) => !idsToDelete.has(c.fromBlockId) && !idsToDelete.has(c.toBlockId),
+      );
+      commitProject({ ...project, blocks: nextBlocks, connections: nextConns });
+      setSelection(null);
+      notify(idsToDelete.size > 1 ? `Removed ${idsToDelete.size} blocks` : 'Block removed');
+    },
+    [project, selection, commitProject, notify],
+  );
+
+  const handleDuplicateBlock = useCallback(
+    (blockId: string) => {
+      const orig = project.blocks.find((b) => b.id === blockId);
+      if (!orig) return;
+      const copy: RoadBlock = JSON.parse(JSON.stringify(orig));
+      copy.id = nextId('dup');
+      copy.x += 24;
+      copy.y += 24;
+      copy.label = `${orig.label} (Copy)`;
+      commitProject({ ...project, blocks: [...project.blocks, copy] });
+      setSelection({ type: 'block', id: copy.id });
+      notify(`Duplicated ${orig.label}`);
+    },
+    [project, commitProject, notify],
+  );
+
+  const handleSaveCustomBlock = useCallback(
+    (blockId: string) => {
+      const orig = project.blocks.find((b) => b.id === blockId);
+      if (!orig) return;
+      const { id: _id, x: _x, y: _y, ...rest } = JSON.parse(JSON.stringify(orig)) as RoadBlock;
+      const tpl: CustomBlockTemplate = {
+        id: nextId('tpl'),
+        name: orig.label || orig.type,
+        savedAt: new Date().toISOString(),
+        block: rest,
+      };
+      const next = [tpl, ...customBlocks];
+      setCustomBlocks(next);
+      writeCustomBlocks(next);
+      notify(`Saved "${tpl.name}" to My Blocks`);
+    },
+    [project.blocks, customBlocks, notify],
+  );
+
+  const handleDeleteCustomBlock = useCallback(
+    (tplId: string) => {
+      const next = customBlocks.filter((t) => t.id !== tplId);
+      setCustomBlocks(next);
+      writeCustomBlocks(next);
+      notify('Removed saved block');
+    },
+    [customBlocks, notify],
+  );
+
+  const handleMoveBlocks = useCallback(
+    (ids: string[], dx: number, dy: number, commit = false) => {
+      const idSet = new Set(ids);
+      setProject((curr) => {
+        const nextBlocks = curr.blocks.map((b) =>
+          idSet.has(b.id) ? { ...b, x: b.x + dx, y: b.y + dy } : b,
+        );
+        if (!commit) {
+          return { ...curr, blocks: nextBlocks };
+        }
+        // Single-block drag release: try magnetic snap!
+        if (ids.length === 1) {
+          const blockId = ids[0];
+          const moving = nextBlocks.find((b) => b.id === blockId);
+          if (moving) {
+            const snap = findSnapCandidate(moving, nextBlocks, curr.connections, 22);
+            if (snap) {
+              const snappedBlocks = nextBlocks.map((b) =>
+                b.id === blockId ? { ...b, x: snap.snappedX, y: snap.snappedY } : b,
+              );
+              const fromBlk = snappedBlocks.find((b) => b.id === snap.fromBlockId);
+              const toBlk = snappedBlocks.find((b) => b.id === snap.toBlockId);
+              const newConn =
+                fromBlk && toBlk ? createConnection(fromBlk, snap.fromPortId, toBlk, snap.toPortId) : null;
+              const nextConns = newConn ? [...curr.connections, newConn] : curr.connections;
+              const reconciled = reconcileConnections(snappedBlocks, nextConns);
+              if (newConn) {
+                notify(
+                  newConn.spec.kind === 'flush' ? 'Snapped flush!' : `Auto-connected: ${newConn.spec.summary}`,
+                );
+              }
+              setHistoryPast((p) => [...p.slice(-29), curr]);
+              setHistoryFuture([]);
+              return { ...curr, blocks: reconciled.blocks, connections: reconciled.connections };
+            }
+          }
+        }
+        setHistoryPast((p) => [...p.slice(-29), curr]);
+        setHistoryFuture([]);
+        return { ...curr, blocks: nextBlocks };
+      });
+    },
+    [notify],
+  );
+
+  const handleCenterNetwork = useCallback(() => {
+    const eff = computeEffectiveSheetScale(project.sheet, project.blocks, project.workZones, assets, dimensions);
+    const { dx, dy } = centerNetworkOffsets(project.blocks, eff.viewBoxWidthFt, eff.viewBoxHeightFt);
+    const offX = eff.viewBoxX + dx;
+    const offY = eff.viewBoxY + dy;
+    commitProject({
+      ...project,
+      blocks: project.blocks.map((b) => ({ ...b, x: b.x + offX, y: b.y + offY })),
+      workZones: project.workZones.map((w) => ({ ...w, x: w.x + offX, y: w.y + offY })),
+      assets: assets.map((a) => ({ ...a, x: a.x + offX, y: a.y + offY })),
+      dimensions: dimensions.map((d) => ({
+        ...d,
+        x1: d.x1 + offX,
+        y1: d.y1 + offY,
+        x2: d.x2 + offX,
+        y2: d.y2 + offY,
+      })),
+    });
+    notify('Centered network on sheet');
+  }, [project, assets, dimensions, commitProject, notify]);
+
+  const handleMoveWorkZone = useCallback((wzId: string, x: number, y: number, commit = false) => {
+    setProject((curr) => {
+      const nextWz = curr.workZones.map((w) => (w.id === wzId ? { ...w, x, y } : w));
+      if (commit) {
+        setHistoryPast((p) => [...p.slice(-29), curr]);
+        setHistoryFuture([]);
+      }
+      return { ...curr, workZones: nextWz };
+    });
+  }, []);
+
+  const handleMoveAsset = useCallback((assetId: string, x: number, y: number, commit = false) => {
+    setProject((curr) => {
+      const nextAssets = (curr.assets ?? []).map((a) => (a.id === assetId ? { ...a, x, y } : a));
+      if (commit) {
+        setHistoryPast((p) => [...p.slice(-29), curr]);
+        setHistoryFuture([]);
+      }
+      return { ...curr, assets: nextAssets };
+    });
+  }, []);
+
+  const appendBlock = useCallback(
+    (newBlock: RoadBlock, dropWorld?: { x: number; y: number }) => {
+      const occupied = new Set<string>();
+      for (const c of project.connections) {
+        occupied.add(`${c.fromBlockId}:${c.fromPortId}`);
+        occupied.add(`${c.toBlockId}:${c.toPortId}`);
+      }
+
+      if (dropWorld) {
+        newBlock.x = dropWorld.x;
+        newBlock.y = dropWorld.y;
+        const snap = findSnapCandidate(newBlock, project.blocks, project.connections, 26);
+        if (snap) {
+          newBlock.x = snap.snappedX;
+          newBlock.y = snap.snappedY;
+          const nextBlocks = [...project.blocks, newBlock];
+          const fromBlk = nextBlocks.find((b) => b.id === snap.fromBlockId);
+          const newConn = fromBlk ? createConnection(fromBlk, snap.fromPortId, newBlock, snap.toPortId) : null;
+          const nextConns = newConn ? [...project.connections, newConn] : project.connections;
+          const rec = reconcileConnections(nextBlocks, nextConns);
+          commitProject({ ...project, blocks: rec.blocks, connections: rec.connections });
+          setSelection({ type: 'block', id: newBlock.id });
+          notify(newConn ? `Auto-connected: ${newConn.spec.summary}` : `Added ${newBlock.label}`);
+          return;
+        }
+        commitProject({ ...project, blocks: [...project.blocks, newBlock] });
+        setSelection({ type: 'block', id: newBlock.id });
+        notify(`Placed ${newBlock.label}`);
+        return;
+      }
+
+      let rightmostPort: ReturnType<typeof getBlockPorts>[number] | null = null;
+      for (const b of project.blocks) {
+        for (const p of getBlockPorts(b)) {
+          if (occupied.has(`${p.blockId}:${p.portId}`)) continue;
+          if (Math.abs(p.angleDeg - 0) > 25 && Math.abs(p.angleDeg - 360) > 25) continue;
+          if (!rightmostPort || p.x > rightmostPort.x) rightmostPort = p;
+        }
+      }
+
+      if (rightmostPort) {
+        const fromBlk = project.blocks.find((b) => b.id === rightmostPort!.blockId)!;
+        const westPort = getBlockPorts(newBlock).find((p) => p.portId === 'west');
+        if (westPort) {
+          const tempConn = createConnection(fromBlk, rightmostPort.portId, newBlock, 'west');
+          const gap = tempConn?.spec.recommendedLengthFt ?? 0;
+          newBlock.x = rightmostPort.x + gap + newBlock.length / 2;
+          newBlock.y = rightmostPort.y;
+          const nextBlocks = [...project.blocks, newBlock];
+          const finalConn = createConnection(fromBlk, rightmostPort.portId, newBlock, 'west');
+          const nextConns = finalConn ? [...project.connections, finalConn] : project.connections;
+          const rec = reconcileConnections(nextBlocks, nextConns);
+          commitProject({ ...project, blocks: rec.blocks, connections: rec.connections });
+          setSelection({ type: 'block', id: newBlock.id });
+          notify(
+            finalConn && finalConn.spec.kind !== 'flush'
+              ? `Appended ${newBlock.label} (${finalConn.spec.summary})`
+              : `Appended ${newBlock.label}`,
+          );
+          return;
+        }
+      }
+
+      commitProject({ ...project, blocks: [...project.blocks, newBlock] });
+      setSelection({ type: 'block', id: newBlock.id });
+      notify(`Added ${newBlock.label}`);
+    },
+    [project, commitProject, notify],
+  );
+
+  const handleAddBlock = useCallback(
+    (
+      type: BlockType,
+      opts?: { exitRampDesign?: ExitRampType; entranceRampDesign?: EntranceRampType },
+      dropWorld?: { x: number; y: number },
+    ) => {
+      const eff = computeEffectiveSheetScale(project.sheet, project.blocks, project.workZones, assets, dimensions);
+      const nb = createDefaultBlock(
+        type,
+        dropWorld?.x ?? eff.viewBoxX + eff.viewBoxWidthFt / 2,
+        dropWorld?.y ?? eff.viewBoxY + eff.viewBoxHeightFt / 2,
+        opts,
+      );
+      appendBlock(nb, dropWorld);
+    },
+    [project, assets, dimensions, appendBlock],
+  );
+
+  const handleAddCustomBlock = useCallback(
+    (tpl: CustomBlockTemplate) => {
+      const eff = computeEffectiveSheetScale(project.sheet, project.blocks, project.workZones, assets, dimensions);
+      const nb: RoadBlock = {
+        ...JSON.parse(JSON.stringify(tpl.block)),
+        id: nextId('my'),
+        x: eff.viewBoxX + eff.viewBoxWidthFt / 2,
+        y: eff.viewBoxY + eff.viewBoxHeightFt / 2,
+      };
+      appendBlock(nb);
+    },
+    [project, assets, dimensions, appendBlock],
+  );
+
+  const handleAddWorkZone = useCallback(
+    (kind: WorkZoneKind, dropWorld?: { x: number; y: number }) => {
+      const eff = computeEffectiveSheetScale(project.sheet, project.blocks, project.workZones, assets, dimensions);
+      const wz = createWorkZoneOverlay(
+        kind,
+        dropWorld?.x ?? eff.viewBoxX + eff.viewBoxWidthFt / 2,
+        dropWorld?.y ?? eff.viewBoxY + eff.viewBoxHeightFt / 2,
+      );
+      commitProject({
+        ...project,
+        sheet: { ...project.sheet, showWorkZones: true },
+        workZones: [...project.workZones, wz],
+      });
+      setSelection({ type: 'workzone', id: wz.id });
+      notify(`Added ${wz.label}`);
+    },
+    [project, assets, dimensions, commitProject, notify],
+  );
+
+  const handleAddAsset = useCallback(
+    (kind: RoadsideAssetKind, dropWorld?: { x: number; y: number }) => {
+      const eff = computeEffectiveSheetScale(project.sheet, project.blocks, project.workZones, assets, dimensions);
+      const ast = createRoadsideAsset(
+        kind,
+        dropWorld?.x ?? eff.viewBoxX + eff.viewBoxWidthFt / 2,
+        dropWorld?.y ?? eff.viewBoxY + eff.viewBoxHeightFt / 2,
+      );
+      commitProject({
+        ...project,
+        sheet: {
+          ...project.sheet,
+          showRoadsideAssets: true,
+          showSolutionOverlay: ast.isSolutionDevice ? true : project.sheet.showSolutionOverlay,
+        },
+        assets: [...assets, ast],
+      });
+      setSelection({ type: 'asset', id: ast.id });
+      notify(`Placed ${ast.label}${ast.isSolutionDevice ? ' (Solution Layer)' : ''}`);
+    },
+    [project, assets, dimensions, commitProject, notify],
+  );
+
+  const handleCanvasWorldClick = useCallback(
+    (wx: number, wy: number) => {
+      if (!dimToolActive) return;
+      if (!pendingDimStart) {
+        setPendingDimStart({ x: wx, y: wy });
+        notify('Click second point to finish CAD dimension callout');
+      } else {
+        const dist = Math.hypot(wx - pendingDimStart.x, wy - pendingDimStart.y);
+        const newDim: DimensionCallout = {
+          id: nextId('dim'),
+          x1: pendingDimStart.x,
+          y1: pendingDimStart.y,
+          x2: wx,
+          y2: wy,
+          label: `${dist.toFixed(1)}'`,
+          offsetFt: -12,
+          color: '#D81B60',
+        };
+        commitProject({
+          ...project,
+          sheet: { ...project.sheet, showDimensions: true },
+          dimensions: [...dimensions, newDim],
+        });
+        setPendingDimStart(null);
+        setDimToolActive(false);
+        setSelection({ type: 'dimension', id: newDim.id });
+        notify(`Placed dimension callout (${dist.toFixed(1)}')`);
+      }
+    },
+    [dimToolActive, pendingDimStart, project, dimensions, commitProject, notify],
+  );
+
+  const handleUpdateConnection = useCallback(
+    (id: string, patch: Partial<Connection>) => {
+      const nextConns = project.connections.map((c) => (c.id === id ? { ...c, ...patch } : c));
+      const rec = reconcileConnections(project.blocks, nextConns);
+      commitProject({ ...project, blocks: rec.blocks, connections: rec.connections });
+    },
+    [project, commitProject],
+  );
+
+  const handleDeleteConnection = useCallback(
+    (id: string) => {
+      commitProject({ ...project, connections: project.connections.filter((c) => c.id !== id) });
+      setSelection(null);
+      notify('Disconnected blocks');
+    },
+    [project, commitProject, notify],
+  );
+
+  const handleUpdateWorkZone = useCallback(
+    (id: string, patch: Partial<WorkZoneOverlay>) => {
+      commitProject({ ...project, workZones: project.workZones.map((w) => (w.id === id ? { ...w, ...patch } : w)) });
+    },
+    [project, commitProject],
+  );
+
+  const handleDeleteWorkZone = useCallback(
+    (id: string) => {
+      commitProject({ ...project, workZones: project.workZones.filter((w) => w.id !== id) });
+      setSelection(null);
+      notify('Work zone deleted');
+    },
+    [project, commitProject, notify],
+  );
+
+  const handleUpdateAsset = useCallback(
+    (id: string, patch: Partial<RoadsideAsset>) => {
+      commitProject({ ...project, assets: assets.map((a) => (a.id === id ? { ...a, ...patch } : a)) });
+    },
+    [project, assets, commitProject],
+  );
+
+  const handleDeleteAsset = useCallback(
+    (id: string) => {
+      commitProject({ ...project, assets: assets.filter((a) => a.id !== id) });
+      setSelection(null);
+      notify('Asset deleted');
+    },
+    [project, assets, commitProject, notify],
+  );
+
+  const handleUpdateDimension = useCallback(
+    (id: string, patch: Partial<DimensionCallout>) => {
+      commitProject({ ...project, dimensions: dimensions.map((d) => (d.id === id ? { ...d, ...patch } : d)) });
+    },
+    [project, dimensions, commitProject],
+  );
+
+  const handleDeleteDimension = useCallback(
+    (id: string) => {
+      commitProject({ ...project, dimensions: dimensions.filter((d) => d.id !== id) });
+      setSelection(null);
+      notify('Callout deleted');
+    },
+    [project, dimensions, commitProject, notify],
+  );
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        setPendingDropImport(null);
+        setDesignModalTab('save');
+        setDesignModalOpen(true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        setPendingDropImport(null);
+        setDesignModalTab('import');
+        setDesignModalOpen(true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+        e.preventDefault();
+        handleRedo();
+      } else if (e.key.toLowerCase() === 'f') {
+        fitRef.current?.();
+      } else if (e.key.toLowerCase() === 'd') {
+        setDimToolActive((v) => !v);
+        setPendingDimStart(null);
+      } else if (e.key.toLowerCase() === 'r' && selection?.type === 'block') {
+        handleUpdateBlock(selection.id, (p) => ({ ...p, rotation: (p.rotation + 90) % 360 }));
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selection?.type === 'block') handleDeleteBlock(selection.id);
+        else if (selection?.type === 'connection') handleDeleteConnection(selection.id);
+        else if (selection?.type === 'workzone') handleDeleteWorkZone(selection.id);
+        else if (selection?.type === 'asset') handleDeleteAsset(selection.id);
+        else if (selection?.type === 'dimension') handleDeleteDimension(selection.id);
+      } else if (e.key === 'Escape') {
+        setSelection(null);
+        setExportOpen(false);
+        setDesignModalOpen(false);
+        setWizardOpen(false);
+        setDimToolActive(false);
+        setPendingDimStart(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    selection,
+    handleUndo,
+    handleRedo,
+    handleUpdateBlock,
+    handleDeleteBlock,
+    handleDeleteConnection,
+    handleDeleteWorkZone,
+    handleDeleteAsset,
+    handleDeleteDimension,
+  ]);
+
+  const getExportSvg = () => document.getElementById('export-roadmap-svg') as SVGSVGElement | null;
+
+  const handleQuickExportSvg = () => {
+    const svg = getExportSvg();
+    if (!svg) return;
+    const slug = project.sheet.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'road-diagram';
+    downloadSvgFile(svg, `${slug}.svg`);
+    notify(`Exported layered SVG (${project.sheet.widthIn}" × ${project.sheet.heightIn}")`);
+  };
+
+  const handleOpenSaveModal = () => {
+    setPendingDropImport(null);
+    setDesignModalTab('save');
+    setDesignModalOpen(true);
+  };
+
+  const handleOpenImportModal = () => {
+    setPendingDropImport(null);
+    setDesignModalTab('import');
+    setDesignModalOpen(true);
+  };
+
+  const handleSaveToLibrary = useCallback(
+    (name: string, description: string, overwriteId?: string) => {
+      const { entry, all } = saveDesignToLibrary(project, name, description, overwriteId);
+      setSavedDesigns(all);
+      setActiveDesignId(entry.id);
+      commitProject(
+        {
+          ...project,
+          sheet: {
+            ...project.sheet,
+            title: entry.name,
+            subtitle: description || project.sheet.subtitle,
+          },
+        },
+        false,
+      );
+      notify(overwriteId ? `Updated "${entry.name}" in Saved Designs` : `Saved "${entry.name}" to Browser Library`);
+    },
+    [project, commitProject, notify],
+  );
+
+  const handleOpenSavedDesign = useCallback(
+    (entry: SavedDesignEntry) => {
+      commitProject(entry.project);
+      setActiveDesignId(entry.id);
+      setSelection(null);
+      notify(`Opened "${entry.name}"`);
+      setTimeout(() => fitRef.current?.(), 40);
+    },
+    [commitProject, notify],
+  );
+
+  const handleDeleteSavedDesign = useCallback(
+    (id: string) => {
+      const next = deleteSavedDesign(id);
+      setSavedDesigns(next);
+      if (activeDesignId === id) setActiveDesignId(null);
+      notify('Deleted saved design');
+    },
+    [activeDesignId, notify],
+  );
+
+  const handleImportDesign = useCallback(
+    (parsed: ParsedDesignResult, includeCustomBlocks: boolean) => {
+      commitProject(parsed.project);
+      setActiveDesignId(null);
+      setSelection(null);
+      if (includeCustomBlocks && parsed.customBlocks.length > 0) {
+        const merged = mergeCustomBlocks(customBlocks, parsed.customBlocks);
+        setCustomBlocks(merged);
+        writeCustomBlocks(merged);
+      }
+      notify(`Imported "${parsed.meta.name}" (${parsed.meta.blockCount} blocks)`);
+      setTimeout(() => fitRef.current?.(), 40);
+    },
+    [commitProject, customBlocks, notify],
+  );
+
+  // Global drag-and-drop for .roadmat.json files onto the app window
+  const hasFilePayload = (e: React.DragEvent) =>
+    Array.from(e.dataTransfer?.types ?? []).includes('Files');
+
+  const handleWindowDragEnter = (e: React.DragEvent) => {
+    if (!hasFilePayload(e)) return;
+    e.preventDefault();
+    fileDragCounterRef.current += 1;
+    setIsWindowFileDrag(true);
+  };
+
+  const handleWindowDragOver = (e: React.DragEvent) => {
+    if (!hasFilePayload(e)) return;
+    e.preventDefault();
+  };
+
+  const handleWindowDragLeave = (e: React.DragEvent) => {
+    if (!hasFilePayload(e)) return;
+    e.preventDefault();
+    fileDragCounterRef.current = Math.max(0, fileDragCounterRef.current - 1);
+    if (fileDragCounterRef.current === 0) setIsWindowFileDrag(false);
+  };
+
+  const handleWindowDrop = async (e: React.DragEvent) => {
+    if (!hasFilePayload(e)) return;
+    e.preventDefault();
+    fileDragCounterRef.current = 0;
+    setIsWindowFileDrag(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.json')) {
+      notify('Please drop a .roadmat.json design file.');
+      return;
+    }
+    try {
+      const parsed = await loadDesignFile(file);
+      setPendingDropImport(parsed);
+      setDesignModalTab('import');
+      setDesignModalOpen(true);
+    } catch (err) {
+      notify(`Could not import ${file.name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const eff = useMemo(
+    () => computeEffectiveSheetScale(project.sheet, project.blocks, project.workZones, assets, dimensions),
+    [project.sheet, project.blocks, project.workZones, assets, dimensions],
+  );
+  const complianceFindings = useMemo(() => runUdotComplianceCheck(project), [project]);
+  const autoTransitionsCount = project.connections.filter((c) => c.spec.kind !== 'flush').length;
+
+  return (
+    <div
+      className="studio-shell"
+      onDragEnter={handleWindowDragEnter}
+      onDragOver={handleWindowDragOver}
+      onDragLeave={handleWindowDragLeave}
+      onDrop={handleWindowDrop}
+    >
+      <TopBar
+        sheet={project.sheet}
+        effectiveScaleLabel={eff.engineeringScaleLabel}
+        canUndo={historyPast.length > 0}
+        canRedo={historyFuture.length > 0}
+        onUpdateSheet={handleUpdateSheet}
+        onChangeScaleMode={handleChangeScaleMode}
+        onLoadPreset={handleLoadPreset}
+        onOpenWizard={() => setWizardOpen(true)}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onSaveJson={handleOpenSaveModal}
+        onOpenJson={handleOpenImportModal}
+        onOpenExport={() => setExportOpen(true)}
+        onQuickExportSvg={handleQuickExportSvg}
+      />
+
+      <div className="studio-body">
+        <LeftPalette
+          uiMode={project.sheet.uiMode}
+          dimToolActive={dimToolActive}
+          customBlocks={customBlocks}
+          complianceFindings={complianceFindings}
+          onToggleDimTool={() => {
+            setDimToolActive((v) => !v);
+            setPendingDimStart(null);
+          }}
+          onAddBlock={(type, opts) => handleAddBlock(type, opts)}
+          onAddCustomBlock={handleAddCustomBlock}
+          onDeleteCustomBlock={handleDeleteCustomBlock}
+          onAddWorkZone={(kind) => handleAddWorkZone(kind)}
+          onAddAsset={(kind) => handleAddAsset(kind)}
+          defaultSpeedLimit={project.blocks[0]?.profile.speedLimit ?? 35}
+          defaultRoadClass={project.blocks[0]?.profile.roadClass ?? 'urban'}
+        />
+
+        <CanvasViewport
+          sheet={project.sheet}
+          blocks={project.blocks}
+          connections={project.connections}
+          workZones={project.workZones}
+          assets={assets}
+          dimensions={dimensions}
+          selection={selection}
+          dimToolActive={dimToolActive}
+          pendingDimStart={pendingDimStart}
+          onSelect={setSelection}
+          onMoveBlocks={handleMoveBlocks}
+          onResizeBlock={handleResizeBlock}
+          onMoveDriveway={handleMoveDriveway}
+          onMoveWorkZone={handleMoveWorkZone}
+          onMoveAsset={handleMoveAsset}
+          onCanvasWorldClick={handleCanvasWorldClick}
+          onCenterNetwork={handleCenterNetwork}
+          onAutoSizeSheet={(wIn, hIn) => {
+            handleUpdateSheet({ widthIn: Math.min(360, wIn), heightIn: Math.min(240, hIn) });
+            notify(`Auto-sized sheet to ${(wIn / 12).toFixed(1)} ft × ${(hIn / 12).toFixed(1)} ft`);
+          }}
+          onSwitchFitToPage={() => handleChangeScaleMode('fit_to_page')}
+          onDuplicateBlock={handleDuplicateBlock}
+          onRotateBlock={(id) => handleUpdateBlock(id, (p) => ({ ...p, rotation: (p.rotation + 90) % 360 }))}
+          onSaveCustomBlock={handleSaveCustomBlock}
+          onDeleteBlock={handleDeleteBlock}
+          onFitRequestRef={fitRef}
+          onDropPaletteItem={(payload, wx, wy) => {
+            if (payload.blockType) {
+              handleAddBlock(
+                payload.blockType,
+                { exitRampDesign: payload.exitRampDesign, entranceRampDesign: payload.entranceRampDesign },
+                { x: wx, y: wy },
+              );
+            } else if (payload.workZoneKind) {
+              handleAddWorkZone(payload.workZoneKind, { x: wx, y: wy });
+            } else if (payload.assetKind) {
+              handleAddAsset(payload.assetKind, { x: wx, y: wy });
+            }
+          }}
+        />
+
+        <RightInspector
+          sheet={project.sheet}
+          blocks={project.blocks}
+          connections={project.connections}
+          workZones={project.workZones}
+          assets={assets}
+          dimensions={dimensions}
+          selection={selection}
+          onUpdateSheet={handleUpdateSheet}
+          onChangeScaleMode={handleChangeScaleMode}
+          onUpdateBlock={handleUpdateBlock}
+          onSaveCustomBlock={handleSaveCustomBlock}
+          onDeleteBlock={handleDeleteBlock}
+          onUpdateConnection={handleUpdateConnection}
+          onDeleteConnection={handleDeleteConnection}
+          onUpdateWorkZone={handleUpdateWorkZone}
+          onDeleteWorkZone={handleDeleteWorkZone}
+          onUpdateAsset={handleUpdateAsset}
+          onDeleteAsset={handleDeleteAsset}
+          onUpdateDimension={handleUpdateDimension}
+          onDeleteDimension={handleDeleteDimension}
+        />
+      </div>
+
+      <footer className="statusbar" role="status">
+        <div className="status-group">
+          <span className="status-item">
+            <span className="status-badge" />
+            {project.sheet.standardsProfile === 'udot' ? 'UDOT / UTAH MUTCD' : 'FHWA MUTCD 11TH'}
+          </span>
+          <span className="status-item">
+            {project.blocks.length} blocks · {project.connections.length} links ({autoTransitionsCount} auto-transitions) · {assets.length} assets
+          </span>
+        </div>
+        <div className="status-group">
+          <span className="status-item">
+            {project.sheet.scaleMode.replace(/_/g, ' ').toUpperCase()} · {eff.viewBoxWidthFt.toFixed(0)}&apos;×{eff.viewBoxHeightFt.toFixed(0)}&apos; · 12&apos; lane = {eff.effectiveLaneWidthIn.toFixed(2)}&quot;
+          </span>
+          <span className="status-item" style={{ opacity: 0.72 }}>
+            Ctrl+S Save · Ctrl+O Import · D Dimension · F Fit · Ctrl+Z Undo
+          </span>
+        </div>
+      </footer>
+
+      {/* Hidden Clean Offscreen Export SVG */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          left: '-99999px',
+          top: '-99999px',
+          pointerEvents: 'none',
+          width: 0,
+          height: 0,
+          overflow: 'hidden',
+        }}
+      >
+        <RoadMapSvg
+          svgId="export-roadmap-svg"
+          sheet={project.sheet}
+          blocks={project.blocks}
+          connections={project.connections}
+          workZones={project.workZones}
+          assets={assets}
+          dimensions={dimensions}
+          forExport
+          includeSolutionOnExport={includeSolutionOnExport}
+        />
+      </div>
+
+      {isWindowFileDrag && (
+        <div className="window-drop-overlay" aria-hidden="true">
+          <div className="window-drop-card">
+            <Upload size={28} color="var(--accent)" />
+            <span>Drop your .roadmat.json design file to import</span>
+          </div>
+        </div>
+      )}
+
+      {wizardOpen && (
+        <CorridorWizardModal
+          currentStyle={project.sheet.visualStyle}
+          onApply={(next) => {
+            commitProject(next);
+            setActiveDesignId(null);
+            setSelection(null);
+            notify(`Generated: ${next.sheet.title}`);
+            setTimeout(() => fitRef.current?.(), 40);
+          }}
+          onClose={() => setWizardOpen(false)}
+        />
+      )}
+
+      {designModalOpen && (
+        <DesignLibraryModal
+          initialTab={designModalTab}
+          initialPendingImport={pendingDropImport}
+          project={project}
+          customBlocks={customBlocks}
+          savedDesigns={savedDesigns}
+          activeDesignId={activeDesignId}
+          onSaveToLibrary={handleSaveToLibrary}
+          onOpenSavedDesign={handleOpenSavedDesign}
+          onDeleteSavedDesign={handleDeleteSavedDesign}
+          onImportDesign={handleImportDesign}
+          onUpdateTitleSubtitle={(title, subtitle) => handleUpdateSheet({ title, subtitle })}
+          onClose={() => {
+            setDesignModalOpen(false);
+            setPendingDropImport(null);
+          }}
+          onNotify={notify}
+        />
+      )}
+
+      {exportOpen && (
+        <LazyBoundary onClose={() => setExportOpen(false)} onError={notify}>
+        <Suspense fallback={null}>
+        <ExportModal
+          project={project}
+          customBlocks={customBlocks}
+          includeSolution={includeSolutionOnExport}
+          onChangeIncludeSolution={setIncludeSolutionOnExport}
+          getExportSvg={getExportSvg}
+          onClose={() => setExportOpen(false)}
+          onNotify={notify}
+        />
+        </Suspense>
+        </LazyBoundary>
+      )}
+
+      {toast && (
+        <div className="toast" role="alert">
+          <CheckCircle2 size={14} color="#4ADE80" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

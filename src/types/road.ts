@@ -1,0 +1,401 @@
+export type VisualStyle = 'textured' | 'vector';
+export type StandardsProfile = 'udot' | 'fhwa';
+export type DisplayUnit = 'ft' | 'in';
+export type ScaleMode = 'real_life' | 'fit_to_page' | 'tabletop';
+export type UiMode = 'simple' | 'engineer';
+export type DwsColor = 'yellow' | 'charcoal';
+export type CrosswalkStyle = 'continental' | 'parallel' | 'ladder' | 'utah_school';
+export type RampType = 'perpendicular_dual' | 'diagonal_apex' | 'parallel' | 'blended';
+export type RoadClass = 'urban' | 'rural' | 'freeway';
+export type RoadsideBarrierType = 'none' | 'guardrail' | 'concrete' | 'cable' | 'delineators';
+
+export type MedianType =
+  | 'none'
+  | 'double_yellow'
+  | 'passing_both'
+  | 'passing_eb'
+  | 'passing_wb'
+  | 'twltl'
+  | 'flex_lane'
+  | 'painted'
+  | 'raised'
+  | 'jersey_barrier'
+  | 'cable_barrier'
+  | 'depressed_grass'
+  | 'light_rail';
+
+export type HovType = 'continuous' | 'buffer_double_white' | 'express_dotted_access' | 'barrier';
+export type BikeTreatment = 'none' | 'mixing_zone' | 'keyhole_pocket';
+
+export type BlockType =
+  | 'urban_street'
+  | 'intersection_4way'
+  | 'intersection_t'
+  | 'roundabout'
+  | 'rural_highway'
+  | 'rural_passing_lane'
+  | 'interstate'
+  | 'exit_ramp'
+  | 'entrance_ramp'
+  | 'ddi'
+  | 'spui'
+  | 'cfi'
+  | 'bridge_river'
+  | 'runaway_truck_ramp'
+  | 'canyon_road'
+  | 'median_bus_station'
+  | 'curve'
+  | 'trail_crossing';
+
+export type ExitRampType =
+  | 'tapered_1lane'
+  | 'parallel_decel_1lane'
+  | 'lane_drop_1lane'
+  | 'two_lane_optional'
+  | 'two_lane_drop'
+  | 'left_exit'
+  | 'loop_exit'
+  | 'cd_split';
+
+export type EntranceRampType =
+  | 'tapered_1lane'
+  | 'parallel_accel_1lane'
+  | 'lane_add_1lane'
+  | 'two_lane_tapered_merge'
+  | 'two_lane_parallel_add'
+  | 'left_hov_slip'
+  | 'loop_entrance'
+  | 'metered_hov_bypass';
+
+export type PortId = 'west' | 'east' | 'north' | 'south' | 'ramp' | 'ramp_top';
+
+export type LayerKey =
+  | 'landscape'
+  | 'asphalt'
+  | 'curbs'
+  | 'colored'
+  | 'rail'
+  | 'markings'
+  | 'ramps'
+  | 'assets'
+  | 'workZones'
+  | 'solution'
+  | 'dimensions'
+  | 'annotations';
+
+export interface SideSpec {
+  lanes: number; // through lanes (1..5)
+  leftTurnLanes: number; // 0..2
+  rightTurnLanes: number; // 0..2
+  hovLane: boolean;
+  hovType: HovType;
+  busLane: boolean;
+  busRedPaint: boolean;
+  busWidth?: number; // ft (default 11-12, UTA min 11)
+  bikeLane: boolean;
+  bikeGreenPaint: boolean;
+  bikeWidth: number; // ft (4..7)
+  bikeBufferWidth: number; // ft (0..3)
+  parkingLane: boolean;
+  parkingWidth: number; // ft (7..9)
+  shoulderWidth: number; // ft (0..12)
+  rumbleStrips: boolean;
+  barrierType?: RoadsideBarrierType;
+  curbAndGutter: boolean; // 2'-6" UDOT Type A/B curb & gutter pan
+  sidewalkWidth: number; // ft (0..10)
+  parkStripWidth: number; // ft (0..8)
+  multipurposeTrail: boolean;
+  trailWidth: number; // ft (8..12)
+}
+
+export interface CrossSectionProfile {
+  roadClass: RoadClass;
+  speedLimit: number; // mph (20..80)
+  laneWidth: number; // ft (10..12)
+  medianType: MedianType;
+  medianWidth: number; // ft (0..24)
+  flexLaneCount?: 1 | 2; // for UDOT Flex Lanes (Pioneer Crossing / 5400 S)
+  flexDirection?: 'eb' | 'wb'; // active reversible flow direction
+  centerlineRumbleStrips?: boolean; // UDOT rural highway centerline rumble strips
+  lightRail: boolean;
+  lightRailDynamicEnvelope: boolean;
+  lightRailPlatform: boolean;
+  top: SideSpec; // negative y side (WB / NB)
+  bottom: SideSpec; // positive y side (EB / SB)
+}
+
+export interface DrivewayConfig {
+  id: string;
+  side: 'top' | 'bottom';
+  offsetRatio: number; // 0.12..0.88 along block length
+  widthFt: number; // 18..40 commercial driveway
+  flareFt: number; // 4..10
+  rightInRightOut: boolean;
+}
+
+export interface BusStopConfig {
+  id: string;
+  side: 'top' | 'bottom';
+  offsetRatio: number; // 0.15..0.85
+  pulloutBay: boolean; // true = recessed bus turnout bay; false = traditional curbside stop
+  hasShelter: boolean;
+  lengthFt: number; // default 36-50
+}
+
+export interface IntersectionLegConfig {
+  enabled: boolean;
+  lanesIn: number;
+  lanesOut: number;
+  leftTurnLanes: number;
+  rightTurnLanes: number;
+  busLane: boolean;
+  busRedPaint: boolean;
+  bikeLane: boolean;
+  bikeGreenPaint: boolean;
+  bikeTreatment: BikeTreatment;
+  twoStageBikeBox: boolean;
+  medianType: MedianType;
+  medianWidth: number;
+  crosswalkStyle: CrosswalkStyle;
+  hasCrosswalk: boolean;
+  sidewalkWidth: number;
+  multipurposeTrail: boolean;
+  curbRadiusFt: number;
+  lightRail: boolean;
+  turnBayLengthFt?: number;
+}
+
+export interface RoadBlock {
+  id: string;
+  type: BlockType;
+  label: string;
+  x: number; // world ft, anchor center of block
+  y: number; // world ft, centerline Y
+  rotation: number; // degrees
+  length: number; // tabletop world ft along primary axis (west -> east)
+  realLengthFt?: number; // real-life AASHTO/MUTCD length (used in real_life & fit_to_page modes + tabletop callout!)
+  profile: CrossSectionProfile;
+
+  // Urban & street options
+  driveways?: DrivewayConfig[];
+  busStops?: BusStopConfig[]; // traditional right-side bus stops (non-bus-lane)
+  showBreakMarks?: boolean;
+  passingDirection?: 'eb' | 'wb'; // for rural_passing_lane
+
+  // Intersection options
+  legs?: {
+    west: IntersectionLegConfig;
+    east: IntersectionLegConfig;
+    north: IntersectionLegConfig;
+    south: IntersectionLegConfig;
+  };
+  skewAngleDeg?: number; // 60..120 (90 = standard orthogonal)
+  rampType?: RampType;
+  dwsColor?: DwsColor;
+  showTrafficSignals?: boolean;
+  tBranchSide?: 'south' | 'north';
+
+  // Roundabout options
+  roundaboutLanes?: 1 | 2;
+  roundaboutDiameterFt?: number;
+  roundaboutLegs?: 3 | 4;
+  roundaboutBypassLane?: boolean;
+  truckApronWidthFt?: number;
+
+  // Ramp options
+  exitRampDesign?: ExitRampType;
+  entranceRampDesign?: EntranceRampType;
+  rampSide?: 'bottom' | 'top' | 'both'; // allow ramps on EB, WB, or BOTH sides!
+  rampLanes?: 1 | 2;
+  expressDottedAccess?: boolean;
+  goreChevrons?: boolean;
+  rampAngleDeg?: number;
+
+  // Curve options
+  curveAngleDeg?: 30 | 45 | 90;
+  curveDirection?: 'right' | 'left';
+  curveRadiusFt?: number;
+
+  // Trail crossing options
+  trailCrosswalkStyle?: CrosswalkStyle;
+  hasRrfbBeacons?: boolean;
+
+  // DDI / SPUI / CFI options
+  ddiCrossoverAngleDeg?: number;
+  cfiDisplacedBothSides?: boolean;
+
+  // Bridge / River Crossing options
+  bridgeCrossing?: 'river' | 'roadway' | 'canyon_gorge';
+  riverWidthFt?: number;
+  riverAngleDeg?: number; // skew of river under bridge (-35..35)
+  bridgeGuardrailApproach?: boolean;
+
+  // Canyon Roadway Shaping options
+  canyonAmplitudeFt?: number; // lateral S-curve swing (0..26 ft)
+  canyonWaves?: 1 | 2; // single S-bend or double S-curve
+  canyonRockSide?: 'top' | 'bottom' | 'both';
+  canyonRiverSide?: 'none' | 'top' | 'bottom';
+  canyonBarrierType?: RoadsideBarrierType;
+
+  // Runaway Truck Ramp options
+  escapeRampSide?: 'bottom' | 'top';
+  escapeRampLengthFt?: number;
+  escapeGradePercent?: number; // e.g. 6% downgrade callout
+
+  // Median BRT / Bus Station (Right-Side Door Crossover!) options
+  stationPlatformLengthFt?: number;
+  stationHasCanopy?: boolean;
+  stationCrossoverMode?: 'bus_crossover' | 'trax_center';
+}
+
+export interface Port {
+  blockId: string;
+  portId: PortId;
+  x: number;
+  y: number;
+  angleDeg: number;
+  profile: CrossSectionProfile;
+  role?: 'mainline' | 'ramp' | 'cross_street';
+}
+
+export type TransitionKind =
+  | 'flush'
+  | 'lane_add'
+  | 'lane_drop'
+  | 'weaving_aux'
+  | 'cross_section_change';
+
+export interface TransitionSpec {
+  kind: TransitionKind;
+  topDelta: number;
+  bottomDelta: number;
+  medianChange: boolean;
+  curbShoulderChange: boolean;
+  bikeBusChange: boolean;
+  recommendedLengthFt: number;
+  realMutcdTaperFt: number;
+  summary: string;
+  citation: string;
+}
+
+export interface Connection {
+  id: string;
+  fromBlockId: string;
+  fromPortId: PortId;
+  toBlockId: string;
+  toPortId: PortId;
+  dropSide: 'outside' | 'inside';
+  showMergeArrows: boolean;
+  showBreakMarks: boolean;
+  customLengthFt?: number;
+  spec: TransitionSpec;
+}
+
+export type WorkZoneKind = 'excavation' | 'sidewalk_closure' | 'manhole' | 'rail_work' | 'lane_closure';
+
+export interface WorkZoneOverlay {
+  id: string;
+  kind: WorkZoneKind;
+  label: string;
+  x: number;
+  y: number;
+  widthFt: number;
+  heightFt: number;
+  rotation: number;
+}
+
+export type RoadsideAssetKind =
+  // Safety hardware
+  | 'guardrail_run'
+  | 'concrete_barrier_run'
+  | 'cable_barrier_run'
+  | 'crash_cushion_sand'
+  | 'crash_cushion_quadguard'
+  | 'gore_delineators'
+  // Field inspection utility & transit assets
+  | 'storm_inlet'
+  | 'fire_hydrant'
+  | 'aps_pushbutton'
+  | 'bus_stop_shelter'
+  | 'rail_crossing_gate'
+  | 'utility_pole'
+  // Instructor Solution Overlay TTC devices
+  | 'ttc_cone_line'
+  | 'ttc_arrow_board'
+  | 'ttc_sign_rwa'
+  | 'ttc_temp_ramp'
+  | 'ttc_barricade_t3'
+  | 'ttc_flagger';
+
+export interface RoadsideAsset {
+  id: string;
+  kind: RoadsideAssetKind;
+  label: string;
+  x: number;
+  y: number;
+  rotation: number;
+  lengthFt?: number; // for linear barriers & cone lines
+  isSolutionDevice?: boolean; // true = lives on Instructor Solution Overlay layer
+}
+
+export interface DimensionCallout {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  label: string;
+  offsetFt: number;
+  color: string;
+}
+
+export interface CustomBlockTemplate {
+  id: string;
+  name: string;
+  savedAt: string;
+  block: Omit<RoadBlock, 'id' | 'x' | 'y'>;
+}
+
+export interface SheetSettings {
+  title: string;
+  subtitle: string;
+  widthIn: number; // default 72 (6 ft)
+  heightIn: number; // default 24 (2 ft)
+  displayUnit: DisplayUnit; // 'ft' or 'in'
+  printedLaneWidthIn: number; // default 2.5 in per 12 ft lane
+  scaleMode: ScaleMode; // 'real_life' | 'fit_to_page' | 'tabletop'
+  uiMode: UiMode; // 'simple' | 'engineer'
+  visualStyle: VisualStyle;
+  standardsProfile: StandardsProfile;
+  defaultDwsColor: DwsColor;
+  showScaleBar: boolean;
+  showStationTicks: boolean;
+  stationIntervalFt: 25 | 50;
+  showTitleBlock: boolean;
+  showWorkZones: boolean;
+  showTransitionBadges: boolean;
+  showBreakIndicators: boolean;
+  showRealDistanceCallouts: boolean;
+  showRoadsideAssets: boolean;
+  showSolutionOverlay: boolean;
+  showDimensions: boolean;
+  layerVisibility?: Partial<Record<LayerKey, boolean>>;
+}
+
+export interface ProjectState {
+  version: 1;
+  sheet: SheetSettings;
+  blocks: RoadBlock[];
+  connections: Connection[];
+  workZones: WorkZoneOverlay[];
+  assets?: RoadsideAsset[];
+  dimensions?: DimensionCallout[];
+}
+
+export type SelectionState =
+  | { type: 'block'; id: string; extraIds?: string[] }
+  | { type: 'connection'; id: string }
+  | { type: 'workzone'; id: string }
+  | { type: 'asset'; id: string }
+  | { type: 'dimension'; id: string }
+  | null;

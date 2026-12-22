@@ -1,0 +1,1121 @@
+import { makeSideSpec } from '../engine/crossSection';
+import { createConnection, reconcileConnections } from '../engine/snapAndConnect';
+import type {
+  BlockType,
+  EntranceRampType,
+  ExitRampType,
+  IntersectionLegConfig,
+  ProjectState,
+  RoadBlock,
+  RoadsideAsset,
+  RoadsideAssetKind,
+  SheetSettings,
+  WorkZoneKind,
+  WorkZoneOverlay,
+} from '../types/road';
+
+let idCounter = 1;
+export function nextId(prefix = 'blk'): string {
+  idCounter += 1;
+  return `${prefix}-${Date.now().toString(36).slice(-4)}-${idCounter}`;
+}
+
+export function defaultSheetSettings(overrides: Partial<SheetSettings> = {}): SheetSettings {
+  return {
+    title: 'UDOT Urban Multimodal Corridor',
+    subtitle: 'Roundabout → Business Driveways, Green Bike, Red Bus & TRAX LRT → 4-Way Intersection',
+    widthIn: 72, // 6 ft default!
+    heightIn: 24, // 2 ft default!
+    displayUnit: 'ft',
+    printedLaneWidthIn: 2.5, // 2.5 in per 12 ft lane default!
+    scaleMode: 'tabletop',
+    uiMode: 'simple',
+    visualStyle: 'textured',
+    standardsProfile: 'udot',
+    defaultDwsColor: 'yellow',
+    showScaleBar: true,
+    showStationTicks: true,
+    stationIntervalFt: 50,
+    showTitleBlock: true,
+    showWorkZones: true,
+    showTransitionBadges: true,
+    showBreakIndicators: true,
+    showRealDistanceCallouts: true,
+    showRoadsideAssets: true,
+    showSolutionOverlay: false,
+    showDimensions: true,
+    ...overrides,
+  };
+}
+
+function makeLeg(overrides: Partial<IntersectionLegConfig> = {}): IntersectionLegConfig {
+  return {
+    enabled: true,
+    lanesIn: 2,
+    lanesOut: 2,
+    leftTurnLanes: 1,
+    rightTurnLanes: 0,
+    busLane: false,
+    busRedPaint: true,
+    bikeLane: false,
+    bikeGreenPaint: true,
+    bikeTreatment: 'keyhole_pocket',
+    twoStageBikeBox: false,
+    medianType: 'double_yellow',
+    medianWidth: 0,
+    crosswalkStyle: 'continental',
+    hasCrosswalk: true,
+    sidewalkWidth: 6,
+    multipurposeTrail: false,
+    curbRadiusFt: 16,
+    lightRail: false,
+    ...overrides,
+  };
+}
+
+export function createDefaultBlock(
+  type: BlockType,
+  x = 172,
+  y = 57.6,
+  opts?: { exitRampDesign?: ExitRampType; entranceRampDesign?: EntranceRampType; rampSide?: 'bottom' | 'top' | 'both' },
+): RoadBlock {
+  const id = nextId(type.slice(0, 3));
+
+  switch (type) {
+    case 'urban_street':
+      return {
+        id,
+        type,
+        label: 'Urban Arterial',
+        x,
+        y,
+        rotation: 0,
+        length: 84,
+        profile: {
+          roadClass: 'urban',
+          speedLimit: 35,
+          laneWidth: 12,
+          medianType: 'twltl',
+          medianWidth: 12,
+          lightRail: false,
+          lightRailDynamicEnvelope: true,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 2, bikeLane: true, bikeGreenPaint: true, busLane: false, curbAndGutter: true, sidewalkWidth: 6 }),
+          bottom: makeSideSpec({ lanes: 2, bikeLane: true, bikeGreenPaint: true, busLane: false, curbAndGutter: true, sidewalkWidth: 6 }),
+        },
+        driveways: [
+          { id: nextId('dw'), side: 'bottom', offsetRatio: 0.5, widthFt: 24, flareFt: 6, rightInRightOut: false },
+        ],
+      };
+
+    case 'intersection_4way':
+      return {
+        id,
+        type,
+        label: '4-Way Intersection',
+        x,
+        y,
+        rotation: 0,
+        length: 112,
+        rampType: 'perpendicular_dual',
+        dwsColor: 'yellow',
+        showTrafficSignals: true,
+        profile: {
+          roadClass: 'urban',
+          speedLimit: 35,
+          laneWidth: 12,
+          medianType: 'double_yellow',
+          medianWidth: 0,
+          lightRail: false,
+          lightRailDynamicEnvelope: true,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 2, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 }),
+          bottom: makeSideSpec({ lanes: 2, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 }),
+        },
+        legs: {
+          west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, bikeLane: true, bikeTreatment: 'keyhole_pocket', twoStageBikeBox: true }),
+          east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, bikeLane: true, bikeTreatment: 'mixing_zone' }),
+          north: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, bikeLane: true, bikeTreatment: 'keyhole_pocket' }),
+          south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, bikeLane: true, bikeTreatment: 'keyhole_pocket' }),
+        },
+      };
+
+    case 'intersection_t':
+      return {
+        id,
+        type,
+        label: 'T-Intersection',
+        x,
+        y,
+        rotation: 0,
+        length: 112,
+        rampType: 'perpendicular_dual',
+        dwsColor: 'yellow',
+        tBranchSide: 'south',
+        showTrafficSignals: true,
+        profile: {
+          roadClass: 'urban',
+          speedLimit: 30,
+          laneWidth: 12,
+          medianType: 'double_yellow',
+          medianWidth: 0,
+          lightRail: false,
+          lightRailDynamicEnvelope: true,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 1, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 }),
+          bottom: makeSideSpec({ lanes: 1, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 }),
+        },
+        legs: {
+          west: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 1, bikeLane: true, bikeTreatment: 'mixing_zone', sidewalkWidth: 6 }),
+          east: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, bikeLane: true, bikeTreatment: 'keyhole_pocket', sidewalkWidth: 6 }),
+          north: makeLeg({ enabled: false, lanesIn: 0, lanesOut: 0 }),
+          south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, bikeLane: true, bikeTreatment: 'keyhole_pocket', sidewalkWidth: 6 }),
+        },
+      };
+
+    case 'roundabout':
+      return {
+        id,
+        type,
+        label: 'Modern Roundabout',
+        x,
+        y,
+        rotation: 0,
+        length: 108,
+        roundaboutLanes: 1,
+        roundaboutDiameterFt: 58,
+        roundaboutLegs: 4,
+        truckApronWidthFt: 6.5,
+        roundaboutBypassLane: false,
+        rampType: 'perpendicular_dual',
+        dwsColor: 'yellow',
+        profile: {
+          roadClass: 'urban',
+          speedLimit: 25,
+          laneWidth: 12,
+          medianType: 'double_yellow',
+          medianWidth: 0,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 1, curbAndGutter: true, sidewalkWidth: 6 }),
+          bottom: makeSideSpec({ lanes: 1, curbAndGutter: true, sidewalkWidth: 6 }),
+        },
+      };
+
+    case 'rural_highway':
+      return {
+        id,
+        type,
+        label: 'Rural Highway (2-Lane)',
+        x,
+        y,
+        rotation: 0,
+        length: 84,
+        profile: {
+          roadClass: 'rural',
+          speedLimit: 55,
+          laneWidth: 12,
+          medianType: 'passing_both',
+          medianWidth: 0,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 1, shoulderWidth: 6, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 1, shoulderWidth: 6, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+        },
+      };
+
+    case 'rural_passing_lane':
+      return {
+        id,
+        type,
+        label: 'Passing / Climbing Lane',
+        x,
+        y,
+        rotation: 0,
+        length: 96,
+        passingDirection: 'eb',
+        profile: {
+          roadClass: 'rural',
+          speedLimit: 60,
+          laneWidth: 12,
+          medianType: 'passing_eb',
+          medianWidth: 0,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 1, shoulderWidth: 6, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 2, shoulderWidth: 6, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+        },
+      };
+
+    case 'interstate':
+      return {
+        id,
+        type,
+        label: 'I-15 Freeway + Express Lane',
+        x,
+        y,
+        rotation: 0,
+        length: 88,
+        profile: {
+          roadClass: 'freeway',
+          speedLimit: 70,
+          laneWidth: 12,
+          medianType: 'jersey_barrier',
+          medianWidth: 4,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+        },
+      };
+
+    case 'exit_ramp':
+      return {
+        id,
+        type,
+        label: 'Interstate Exit Ramp',
+        x,
+        y,
+        rotation: 0,
+        length: 96,
+        exitRampDesign: opts?.exitRampDesign ?? 'parallel_decel_1lane',
+        rampSide: opts?.rampSide ?? (opts?.exitRampDesign === 'left_exit' ? 'top' : 'bottom'),
+        expressDottedAccess: true,
+        goreChevrons: true,
+        profile: {
+          roadClass: 'freeway',
+          speedLimit: 70,
+          laneWidth: 12,
+          medianType: 'jersey_barrier',
+          medianWidth: 4,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 }),
+        },
+      };
+
+    case 'entrance_ramp':
+      return {
+        id,
+        type,
+        label: opts?.entranceRampDesign === 'metered_hov_bypass' ? 'UDOT Metered On-Ramp' : 'Interstate Entrance Ramp',
+        x,
+        y,
+        rotation: 0,
+        length: 98,
+        entranceRampDesign: opts?.entranceRampDesign ?? 'parallel_accel_1lane',
+        rampSide: opts?.rampSide ?? (opts?.entranceRampDesign === 'left_hov_slip' ? 'top' : 'bottom'),
+        expressDottedAccess: true,
+        goreChevrons: true,
+        profile: {
+          roadClass: 'freeway',
+          speedLimit: 70,
+          laneWidth: 12,
+          medianType: 'jersey_barrier',
+          medianWidth: 4,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 }),
+        },
+      };
+
+    case 'ddi':
+      return {
+        id,
+        type,
+        label: 'UDOT Diverging Diamond (DDI)',
+        x,
+        y,
+        rotation: 0,
+        length: 124,
+        dwsColor: 'yellow',
+        profile: {
+          roadClass: 'urban',
+          speedLimit: 35,
+          laneWidth: 12,
+          medianType: 'raised',
+          medianWidth: 6,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6 }),
+          bottom: makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6 }),
+        },
+      };
+
+    case 'curve':
+      return {
+        id,
+        type,
+        label: 'Curved Connector (45°)',
+        x,
+        y,
+        rotation: 0,
+        length: 76,
+        curveAngleDeg: 45,
+        curveDirection: 'right',
+        curveRadiusFt: 82,
+        profile: {
+          roadClass: 'urban',
+          speedLimit: 35,
+          laneWidth: 12,
+          medianType: 'double_yellow',
+          medianWidth: 0,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 1, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 }),
+          bottom: makeSideSpec({ lanes: 1, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 }),
+        },
+      };
+
+    case 'spui':
+      return {
+        id,
+        type,
+        label: 'UDOT SPUI Interchange',
+        x,
+        y,
+        rotation: 0,
+        length: 118,
+        realLengthFt: 280,
+        dwsColor: 'yellow',
+        profile: {
+          roadClass: 'urban',
+          speedLimit: 40,
+          laneWidth: 12,
+          medianType: 'raised',
+          medianWidth: 6,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6 }),
+          bottom: makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6 }),
+        },
+      };
+
+    case 'cfi':
+      return {
+        id,
+        type,
+        label: 'UDOT Continuous Flow (CFI)',
+        x,
+        y,
+        rotation: 0,
+        length: 132,
+        realLengthFt: 360,
+        dwsColor: 'yellow',
+        cfiDisplacedBothSides: true,
+        profile: {
+          roadClass: 'urban',
+          speedLimit: 45,
+          laneWidth: 12,
+          medianType: 'raised',
+          medianWidth: 4,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6 }),
+          bottom: makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6 }),
+        },
+      };
+
+    case 'bridge_river':
+      return {
+        id,
+        type,
+        label: 'River Crossing Bridge',
+        x,
+        y,
+        rotation: 0,
+        length: 102,
+        realLengthFt: 240,
+        bridgeCrossing: 'river',
+        riverWidthFt: 48,
+        riverAngleDeg: 14,
+        bridgeGuardrailApproach: true,
+        profile: {
+          roadClass: 'rural',
+          speedLimit: 55,
+          laneWidth: 12,
+          medianType: 'double_yellow',
+          medianWidth: 0,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 1, shoulderWidth: 6, rumbleStrips: false, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 1, shoulderWidth: 6, rumbleStrips: false, curbAndGutter: false, sidewalkWidth: 0 }),
+        },
+      };
+
+    case 'runaway_truck_ramp':
+      return {
+        id,
+        type,
+        label: 'Runaway Truck Ramp',
+        x,
+        y,
+        rotation: 0,
+        length: 108,
+        realLengthFt: 650,
+        escapeRampSide: 'bottom',
+        escapeRampLengthFt: 650,
+        escapeGradePercent: 6,
+        profile: {
+          roadClass: 'rural',
+          speedLimit: 55,
+          laneWidth: 12,
+          medianType: 'double_yellow',
+          medianWidth: 0,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 1, shoulderWidth: 6, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 2, shoulderWidth: 6, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+        },
+      };
+
+    case 'canyon_road':
+      return {
+        id,
+        type,
+        label: 'Utah Canyon Roadway',
+        x,
+        y,
+        rotation: 0,
+        length: 112,
+        realLengthFt: 480,
+        canyonAmplitudeFt: 14,
+        canyonWaves: 1,
+        canyonRockSide: 'top',
+        canyonRiverSide: 'bottom',
+        canyonBarrierType: 'guardrail',
+        profile: {
+          roadClass: 'rural',
+          speedLimit: 45,
+          laneWidth: 12,
+          medianType: 'double_yellow',
+          medianWidth: 0,
+          centerlineRumbleStrips: true,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 1, shoulderWidth: 4, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 1, shoulderWidth: 4, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+        },
+      };
+
+    case 'median_bus_station':
+      return {
+        id,
+        type,
+        label: 'UTA Median BRT Station',
+        x,
+        y,
+        rotation: 0,
+        length: 116,
+        realLengthFt: 340,
+        stationPlatformLengthFt: 46,
+        stationHasCanopy: true,
+        stationCrossoverMode: 'bus_crossover',
+        dwsColor: 'yellow',
+        profile: {
+          roadClass: 'urban',
+          speedLimit: 35,
+          laneWidth: 12,
+          medianType: 'raised',
+          medianWidth: 10,
+          lightRail: false,
+          lightRailDynamicEnvelope: true,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 1, busLane: true, busRedPaint: true, curbAndGutter: true, sidewalkWidth: 6 }),
+          bottom: makeSideSpec({ lanes: 1, busLane: true, busRedPaint: true, curbAndGutter: true, sidewalkWidth: 6 }),
+        },
+      };
+
+    case 'trail_crossing':
+      return {
+        id,
+        type,
+        label: 'Trail / School Crossing',
+        x,
+        y,
+        rotation: 0,
+        length: 68,
+        trailCrosswalkStyle: 'utah_school',
+        hasRrfbBeacons: true,
+        rampType: 'perpendicular_dual',
+        dwsColor: 'yellow',
+        profile: {
+          roadClass: 'urban',
+          speedLimit: 30,
+          laneWidth: 12,
+          medianType: 'double_yellow',
+          medianWidth: 0,
+          lightRail: false,
+          lightRailDynamicEnvelope: false,
+          lightRailPlatform: false,
+          top: makeSideSpec({ lanes: 1, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 }),
+          bottom: makeSideSpec({ lanes: 1, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 }),
+        },
+      };
+  }
+}
+
+export function createRoadsideAsset(kind: RoadsideAssetKind, x = 160, y = 40): RoadsideAsset {
+  const isSolution = kind.startsWith('ttc_');
+  const labels: Record<RoadsideAssetKind, string> = {
+    guardrail_run: 'W-Beam Guardrail',
+    concrete_barrier_run: 'Concrete Jersey Barrier',
+    cable_barrier_run: 'Cable Barrier',
+    crash_cushion_sand: 'Sand Barrel Cushion',
+    crash_cushion_quadguard: 'QuadGuard Attenuator',
+    gore_delineators: 'Gore Delineators',
+    storm_inlet: 'Storm Drain Inlet',
+    fire_hydrant: 'Fire Hydrant',
+    aps_pushbutton: 'APS Ped Pushbutton',
+    bus_stop_shelter: 'UTA Bus Stop Shelter',
+    rail_crossing_gate: 'UDOT ST-7 RR Gate',
+    utility_pole: 'Utility Pole',
+    ttc_cone_line: 'Cone Taper Line',
+    ttc_arrow_board: 'Arrow Board',
+    ttc_sign_rwa: 'ROAD WORK',
+    ttc_temp_ramp: 'Temp ADA Ramp',
+    ttc_barricade_t3: 'Type III Barricade',
+    ttc_flagger: 'Flagger Station',
+  };
+  const linear =
+    kind === 'guardrail_run' ||
+    kind === 'concrete_barrier_run' ||
+    kind === 'cable_barrier_run' ||
+    kind === 'gore_delineators' ||
+    kind === 'ttc_cone_line';
+  return {
+    id: nextId('ast'),
+    kind,
+    label: labels[kind],
+    x,
+    y,
+    rotation: 0,
+    lengthFt: linear ? 40 : undefined,
+    isSolutionDevice: isSolution,
+  };
+}
+
+export function createWorkZoneOverlay(kind: WorkZoneKind, x = 160, y = 62): WorkZoneOverlay {
+  const labels: Record<WorkZoneKind, string> = {
+    excavation: 'EXCAVATION',
+    sidewalk_closure: 'SIDEWALK CLOSED',
+    manhole: 'MANHOLE',
+    rail_work: 'LRT WORK',
+    lane_closure: 'LANE CLOSED',
+  };
+  const sizes: Record<WorkZoneKind, [number, number]> = {
+    excavation: [24, 10],
+    sidewalk_closure: [28, 6],
+    manhole: [8, 8],
+    rail_work: [30, 10],
+    lane_closure: [34, 11],
+  };
+  const [widthFt, heightFt] = sizes[kind];
+  return {
+    id: nextId('wz'),
+    kind,
+    label: labels[kind],
+    x,
+    y,
+    widthFt,
+    heightFt,
+    rotation: 0,
+  };
+}
+
+export interface PresetMeta {
+  id: string;
+  name: string;
+  description: string;
+  build: () => ProjectState;
+}
+
+export const PRESETS: PresetMeta[] = [
+  {
+    id: 'urban-corridor',
+    name: 'Urban Multimodal Corridor',
+    description: 'Roundabout → Business Driveways, Green Bike, Red Bus & Trail → 4-Way Intersection w/ TRAX LRT',
+    build: () => {
+      const rbt = createDefaultBlock('roundabout', 50, 52);
+      rbt.length = 88;
+      rbt.roundaboutDiameterFt = 50;
+      rbt.label = 'West Roundabout';
+
+      const art = createDefaultBlock('urban_street', 162, 52);
+      art.length = 70;
+      art.label = 'Multimodal Arterial';
+      art.profile.medianType = 'light_rail';
+      art.profile.medianWidth = 14;
+      art.profile.lightRail = true;
+      art.profile.lightRailDynamicEnvelope = true;
+      art.profile.top = makeSideSpec({
+        lanes: 1,
+        bikeLane: true,
+        bikeGreenPaint: true,
+        curbAndGutter: true,
+        sidewalkWidth: 6,
+        multipurposeTrail: true,
+        trailWidth: 7,
+      });
+      art.profile.bottom = makeSideSpec({
+        lanes: 1,
+        busLane: true,
+        busRedPaint: true,
+        bikeLane: true,
+        bikeGreenPaint: true,
+        curbAndGutter: true,
+        sidewalkWidth: 6,
+      });
+      art.driveways = [
+        { id: 'dw-1', side: 'bottom', offsetRatio: 0.36, widthFt: 20, flareFt: 5, rightInRightOut: false },
+        { id: 'dw-2', side: 'top', offsetRatio: 0.68, widthFt: 22, flareFt: 5, rightInRightOut: true },
+      ];
+
+      const inter = createDefaultBlock('intersection_4way', 274, 52);
+      inter.length = 92;
+      inter.label = 'East Signalized Intersection';
+      inter.profile.lightRail = true;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 1, busLane: true, busRedPaint: true, bikeLane: true, bikeTreatment: 'keyhole_pocket', twoStageBikeBox: true, lightRail: true }),
+        east: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, bikeLane: true, bikeTreatment: 'mixing_zone', lightRail: true }),
+        north: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, bikeLane: true, bikeTreatment: 'keyhole_pocket', sidewalkWidth: 5 }),
+        south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, bikeLane: true, bikeTreatment: 'keyhole_pocket', sidewalkWidth: 5 }),
+      };
+
+      const conns = [];
+      const c1 = createConnection(rbt, 'east', art, 'west', 'c-rbt-art');
+      const c2 = createConnection(art, 'east', inter, 'west', 'c-art-int');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const reconciled = reconcileConnections([rbt, art, inter], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'UDOT Urban Multimodal Corridor',
+          subtitle: 'Roundabout → Business Driveways, Green Bike, Red Bus & TRAX LRT → 4-Way Intersection',
+          visualStyle: 'textured',
+        }),
+        blocks: reconciled.blocks,
+        connections: reconciled.connections,
+        workZones: [
+          {
+            id: 'wz-demo-1',
+            kind: 'sidewalk_closure',
+            label: 'TPAR DETOUR',
+            x: reconciled.blocks[1].x,
+            y: 93.5,
+            widthFt: 24,
+            heightFt: 5.0,
+            rotation: 0,
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'rural-passing',
+    name: 'Utah Rural Passing Highway',
+    description: '2-Lane Rural Highway → Auto-Connected 3-Lane Passing Lane (Merge Arrows) → Rural T-Intersection',
+    build: () => {
+      const r1 = createDefaultBlock('rural_highway', 52, 57.6);
+      r1.length = 68;
+      r1.label = 'SR-191 West (2-Lane)';
+
+      const pass = createDefaultBlock('rural_passing_lane', 152, 57.6);
+      pass.length = 82;
+      pass.label = 'EB Passing Lane (2+1)';
+
+      const r2 = createDefaultBlock('rural_highway', 252, 57.6);
+      r2.length = 68;
+      r2.label = 'SR-191 East (2-Lane)';
+
+      const conns = [];
+      const c1 = createConnection(r1, 'east', pass, 'west', 'c-r1-p');
+      const c2 = createConnection(pass, 'east', r2, 'west', 'c-p-r2');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const reconciled = reconcileConnections([r1, pass, r2], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Utah Rural Passing Highway (2+1)',
+          subtitle: 'Auto Lane-Add & MUTCD Fig. 3B-14 Merge Arrows w/ Rumble Strips',
+          visualStyle: 'textured',
+        }),
+        blocks: reconciled.blocks,
+        connections: reconciled.connections,
+        workZones: [],
+      };
+    },
+  },
+  {
+    id: 'i15-express-ramps',
+    name: 'UDOT I-15 Express Lane & Ramps',
+    description: 'I-15 Mainline → Metered On-Ramp w/ HOV Bypass → Auto Auxiliary Weaving Lane → Parallel Decel Exit',
+    build: () => {
+      const ent = createDefaultBlock('entrance_ramp', 82, 35, { entranceRampDesign: 'metered_hov_bypass' });
+      ent.length = 98;
+      ent.label = 'UDOT Metered On-Ramp + HOV';
+      ent.expressDottedAccess = true;
+      ent.profile.top = makeSideSpec({
+        lanes: 1,
+        hovLane: true,
+        hovType: 'express_dotted_access',
+        shoulderWidth: 6,
+        curbAndGutter: false,
+        sidewalkWidth: 0,
+      });
+
+      const ext = createDefaultBlock('exit_ramp', 250, 35, { exitRampDesign: 'parallel_decel_1lane' });
+      ext.length = 98;
+      ext.label = 'Parallel Decel Off-Ramp';
+      ext.expressDottedAccess = true;
+      ext.profile.top = makeSideSpec({
+        lanes: 1,
+        hovLane: true,
+        hovType: 'express_dotted_access',
+        shoulderWidth: 6,
+        curbAndGutter: false,
+        sidewalkWidth: 0,
+      });
+
+      const conns = [];
+      const c1 = createConnection(ent, 'east', ext, 'west', 'c-weave-1');
+      if (c1) conns.push(c1);
+      const reconciled = reconcileConnections([ent, ext], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'UDOT I-15 Express Lane & Interchange',
+          subtitle: 'Metered On-Ramp w/ HOV Bypass → Aux Weave → Parallel Decel Exit',
+          visualStyle: 'vector',
+        }),
+        blocks: reconciled.blocks,
+        connections: reconciled.connections,
+        workZones: [
+          {
+            id: 'wz-fwy-1',
+            kind: 'lane_closure',
+            label: 'RIGHT LANE CLOSED',
+            x: (reconciled.blocks[0].x + reconciled.blocks[1].x) / 2,
+            y: 67,
+            widthFt: 30,
+            heightFt: 10,
+            rotation: 0,
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'nacto-t-intersection',
+    name: 'UDOT/NACTO Multimodal T-Intersection',
+    description: 'Clean vector T-intersection matching reference photo 2: dashed green mixing zone, red bus & dual ramps',
+    build: () => {
+      const west = createDefaultBlock('urban_street', 50, 50);
+      west.length = 74;
+      west.label = 'West Approach';
+      west.profile.medianType = 'double_yellow';
+      west.profile.medianWidth = 0;
+      west.profile.top = makeSideSpec({ lanes: 1, bikeLane: false, curbAndGutter: true, sidewalkWidth: 6 });
+      west.profile.bottom = makeSideSpec({ lanes: 1, bikeLane: true, bikeGreenPaint: true, busLane: false, curbAndGutter: true, sidewalkWidth: 6 });
+      west.driveways = [];
+
+      const tint = createDefaultBlock('intersection_t', 158, 50);
+      tint.length = 112;
+      tint.tBranchSide = 'south';
+      tint.label = 'Bike Mixing T-Intersection';
+      tint.legs = {
+        west: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 1, bikeLane: true, bikeGreenPaint: true, bikeTreatment: 'mixing_zone', sidewalkWidth: 6 }),
+        east: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, busLane: true, busRedPaint: true, bikeLane: true, bikeGreenPaint: true, bikeTreatment: 'keyhole_pocket', sidewalkWidth: 6 }),
+        north: makeLeg({ enabled: false, lanesIn: 0, lanesOut: 0 }),
+        south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, bikeLane: true, bikeGreenPaint: true, bikeTreatment: 'keyhole_pocket', busLane: false, sidewalkWidth: 6 }),
+      };
+
+      const east = createDefaultBlock('urban_street', 274, 50);
+      east.length = 74;
+      east.label = 'East Arterial';
+      east.profile.medianType = 'double_yellow';
+      east.profile.medianWidth = 0;
+      east.profile.top = makeSideSpec({ lanes: 1, bikeLane: true, bikeGreenPaint: true, busLane: true, busRedPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      east.profile.bottom = makeSideSpec({ lanes: 1, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      east.driveways = [
+        { id: 'dw-e1', side: 'bottom', offsetRatio: 0.55, widthFt: 22, flareFt: 5, rightInRightOut: false },
+      ];
+
+      const conns = [];
+      const c1 = createConnection(west, 'east', tint, 'west', 'c-wt');
+      const c2 = createConnection(tint, 'east', east, 'west', 'c-te');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const reconciled = reconcileConnections([west, tint, east], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'UDOT/NACTO Multimodal T-Intersection',
+          subtitle: 'Green Bike Mixing Zone, Continental Crosswalks, Dual Ramps & DWS',
+          visualStyle: 'vector',
+        }),
+        blocks: reconciled.blocks,
+        connections: reconciled.connections,
+        workZones: [],
+        assets: [
+          createRoadsideAsset('storm_inlet', 110, 62),
+          createRoadsideAsset('aps_pushbutton', 120, 66),
+        ],
+        dimensions: [
+          {
+            id: 'dim-mix-1',
+            x1: 96,
+            y1: 58,
+            x2: 126,
+            y2: 58,
+            label: "60.0' MIXING ZONE",
+            offsetFt: -22,
+            color: '#D81B60',
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'i15-dual-interchange',
+    name: 'I-15 Dual-Interchange (2 On / 2 Off · Fit to Page)',
+    description: 'Two full freeway interchanges w/ dual on/off ramps, Express Lanes & crash cushions — auto Fit-to-Page',
+    build: () => {
+      const ex1 = createDefaultBlock('exit_ramp', 60, 75, { exitRampDesign: 'parallel_decel_1lane' });
+      ex1.length = 104;
+      ex1.rampSide = 'both';
+      ex1.label = 'Interchange 1 Off-Ramps';
+
+      const en1 = createDefaultBlock('entrance_ramp', 180, 75, { entranceRampDesign: 'metered_hov_bypass' });
+      en1.length = 106;
+      en1.rampSide = 'both';
+      en1.label = 'Interchange 1 On-Ramps';
+
+      const ex2 = createDefaultBlock('exit_ramp', 340, 75, { exitRampDesign: 'two_lane_optional' });
+      ex2.length = 110;
+      ex2.rampSide = 'bottom';
+      ex2.label = 'Interchange 2 2-Lane Exit';
+
+      const en2 = createDefaultBlock('entrance_ramp', 460, 75, { entranceRampDesign: 'parallel_accel_1lane' });
+      en2.length = 106;
+      en2.rampSide = 'bottom';
+      en2.label = 'Interchange 2 Accel On-Ramp';
+
+      const conns = [];
+      const c1 = createConnection(ex1, 'east', en1, 'west', 'c-i1');
+      const c2 = createConnection(en1, 'east', ex2, 'west', 'c-weave-mid');
+      const c3 = createConnection(ex2, 'east', en2, 'west', 'c-i2');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      if (c3) conns.push(c3);
+      const rec = reconcileConnections([ex1, en1, ex2, en2], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'UDOT I-15 Dual-Interchange Corridor (2 On / 2 Off)',
+          subtitle: 'Fit-to-Page Auto-Scale · Express Lanes, Metered HOV Bypass & Auxiliary Weave',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'vector',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [
+          createRoadsideAsset('crash_cushion_sand', rec.blocks[0].x + 26, 118),
+          createRoadsideAsset('crash_cushion_quadguard', rec.blocks[2].x + 28, 118),
+        ],
+        dimensions: [
+          {
+            id: 'dim-wv-1',
+            x1: rec.blocks[1].x + 53,
+            y1: 112,
+            x2: rec.blocks[2].x - 55,
+            y2: 112,
+            label: "1,000' AUX WEAVE",
+            offsetFt: 16,
+            color: '#2563EB',
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'utah-canyon-bridge',
+    name: 'Utah Canyon Highway, River Bridge & Escape Ramp',
+    description: 'Winding canyon road (rock cliff + river + guardrail) → River Bridge → Runaway Truck Ramp',
+    build: () => {
+      const cyn = createDefaultBlock('canyon_road', 62, 52);
+      cyn.length = 108;
+      cyn.canyonAmplitudeFt = 13;
+      cyn.canyonRockSide = 'top';
+      cyn.canyonRiverSide = 'bottom';
+      cyn.canyonBarrierType = 'guardrail';
+      cyn.label = 'Parleys / Provo Canyon Curve';
+
+      const brg = createDefaultBlock('bridge_river', 172, 52);
+      brg.length = 96;
+      brg.bridgeCrossing = 'river';
+      brg.riverWidthFt = 44;
+      brg.riverAngleDeg = 16;
+      brg.label = 'Canyon River Bridge';
+
+      const rtr = createDefaultBlock('runaway_truck_ramp', 284, 52);
+      rtr.length = 104;
+      rtr.escapeGradePercent = 6;
+      rtr.label = 'Runaway Truck Ramp (6%)';
+
+      const conns = [];
+      const c1 = createConnection(cyn, 'east', brg, 'west', 'c-cb');
+      const c2 = createConnection(brg, 'east', rtr, 'west', 'c-br');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([cyn, brg, rtr], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Utah Canyon Corridor — River Bridge & Runaway Truck Ramp',
+          subtitle: 'Winding Canyon S-Curve, W-Beam Guardrail, River Crossing & Gravel Arrester Bed',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [
+          createRoadsideAsset('ttc_flagger', rec.blocks[0].x - 36, 68),
+          createRoadsideAsset('ttc_sign_rwa', rec.blocks[0].x - 46, 72),
+        ],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'udot-spui-brt',
+    name: 'UDOT SPUI, Flex Lanes & Median BRT Station',
+    description: 'Single-Point Urban Interchange → UDOT Flex Lanes → UTA Median Bus Station w/ Right-Side Door Crossover',
+    build: () => {
+      const spui = createDefaultBlock('spui', 64, 52);
+      spui.length = 104;
+      spui.label = 'UDOT SPUI';
+
+      const flex = createDefaultBlock('urban_street', 170, 52);
+      flex.length = 74;
+      flex.label = 'UDOT Flex Lane + Bus Stop';
+      flex.profile.medianType = 'flex_lane';
+      flex.profile.flexLaneCount = 1;
+      flex.profile.flexDirection = 'eb';
+      flex.profile.top = makeSideSpec({ lanes: 1, curbAndGutter: true, sidewalkWidth: 6 });
+      flex.profile.bottom = makeSideSpec({ lanes: 1, curbAndGutter: true, sidewalkWidth: 6 });
+      flex.driveways = [];
+      flex.busStops = [
+        { id: 'bs-1', side: 'bottom', offsetRatio: 0.5, pulloutBay: true, hasShelter: true, lengthFt: 32 },
+      ];
+
+      const brt = createDefaultBlock('median_bus_station', 284, 52);
+      brt.length = 108;
+      brt.stationCrossoverMode = 'bus_crossover';
+      brt.label = 'UTA UVX Median BRT Station';
+
+      const conns = [];
+      const c1 = createConnection(spui, 'east', flex, 'west', 'c-sf');
+      const c2 = createConnection(flex, 'east', brt, 'west', 'c-fb');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([spui, flex, brt], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'UDOT SPUI, Flex Lanes & UTA Median BRT Station',
+          subtitle: 'Single-Point Interchange → Flex Lane + Bus Bay → Right-Side Door Median Bus Crossover',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'udot-cfi-corridor',
+    name: 'UDOT Continuous Flow Intersection (CFI)',
+    description: 'Bangerter-style Displaced Left-Turn CFI with cable median approach & traditional right-side bus stops',
+    build: () => {
+      const appW = createDefaultBlock('urban_street', 58, 52);
+      appW.length = 80;
+      appW.label = 'West Arterial + Bus Stop';
+      appW.profile.medianType = 'cable_barrier';
+      appW.profile.medianWidth = 6;
+      appW.profile.top = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6 });
+      appW.profile.bottom = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6 });
+      appW.driveways = [];
+      appW.busStops = [
+        { id: 'bs-cfi-1', side: 'bottom', offsetRatio: 0.45, pulloutBay: false, hasShelter: true, lengthFt: 30 },
+      ];
+
+      const cfi = createDefaultBlock('cfi', 180, 52);
+      cfi.length = 128;
+      cfi.label = 'Bangerter Style CFI';
+
+      const appE = createDefaultBlock('urban_street', 300, 52);
+      appE.length = 74;
+      appE.label = 'East Arterial';
+      appE.profile.medianType = 'raised';
+      appE.profile.medianWidth = 6;
+      appE.profile.top = makeSideSpec({ lanes: 2, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      appE.profile.bottom = makeSideSpec({ lanes: 2, bikeLane: true, bikeGreenPaint: true, curbAndGutter: true, sidewalkWidth: 6 });
+      appE.driveways = [];
+
+      const conns = [];
+      const c1 = createConnection(appW, 'east', cfi, 'west', 'c-wc');
+      const c2 = createConnection(cfi, 'east', appE, 'west', 'c-ce');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([appW, cfi, appE], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'UDOT Continuous Flow Intersection (CFI) Corridor',
+          subtitle: 'Cable Median & Curbside Bus Stop → Displaced Left-Turn CFI → Green Bike Arterial',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'vector',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [
+          createRoadsideAsset('fire_hydrant', rec.blocks[0].x + 24, 92),
+          createRoadsideAsset('storm_inlet', rec.blocks[2].x - 16, 86),
+        ],
+        dimensions: [],
+      };
+    },
+  },
+];

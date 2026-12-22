@@ -1,0 +1,351 @@
+import { computeTtcMetrics } from '../standards/udotMutcd';
+import type {
+  Connection,
+  Port,
+  RoadBlock,
+  TransitionKind,
+  TransitionSpec,
+} from '../types/road';
+import { getBlockPorts, getPortById } from './ports';
+
+function normAngle(deg: number): number {
+  let a = deg % 360;
+  if (a < 0) a += 360;
+  return a;
+}
+
+function areAnglesOpposite(aDeg: number, bDeg: number, tolDeg = 22): boolean {
+  const diff = Math.abs(normAngle(aDeg - bDeg) - 180);
+  return diff <= tolDeg;
+}
+
+/**
+ * Compares two opposing ports (portA → portB) and derives an automatic MUTCD transition spec.
+ */
+export function analyzePortTransition(
+  portA: Port,
+  portB: Port,
+  blockA?: RoadBlock,
+  blockB?: RoadBlock,
+): TransitionSpec {
+  const pA = portA.profile;
+  const pB = portB.profile;
+
+  const topDelta = pB.top.lanes - pA.top.lanes;
+  const bottomDelta = pB.bottom.lanes - pA.bottom.lanes;
+  const medianChange =
+    pA.medianType !== pB.medianType || Math.abs((pA.medianWidth || 0) - (pB.medianWidth || 0)) > 1.5;
+  const curbShoulderChange =
+    pA.top.curbAndGutter !== pB.top.curbAndGutter ||
+    pA.bottom.curbAndGutter !== pB.bottom.curbAndGutter ||
+    Math.abs((pA.top.shoulderWidth || 0) - (pB.top.shoulderWidth || 0)) > 2 ||
+    Math.abs((pA.bottom.shoulderWidth || 0) - (pB.bottom.shoulderWidth || 0)) > 2;
+  const bikeBusChange =
+    pA.top.bikeLane !== pB.top.bikeLane ||
+    pA.bottom.bikeLane !== pB.bottom.bikeLane ||
+    pA.top.busLane !== pB.top.busLane ||
+    pA.bottom.busLane !== pB.bottom.busLane ||
+    pA.top.hovLane !== pB.top.hovLane ||
+    pA.bottom.hovLane !== pB.bottom.hovLane ||
+    pA.top.multipurposeTrail !== pB.top.multipurposeTrail ||
+    pA.bottom.multipurposeTrail !== pB.bottom.multipurposeTrail;
+
+  // Detect automatic weaving auxiliary lane between entrance ramp and exit ramp
+  const isWeaving =
+    (blockA?.type === 'entrance_ramp' && blockB?.type === 'exit_ramp') ||
+    (blockA?.type === 'exit_ramp' && blockB?.type === 'entrance_ramp');
+
+  const speed = Math.max(pA.speedLimit || 35, pB.speedLimit || 35);
+  const ttc = computeTtcMetrics(speed, Math.max(pA.laneWidth || 12, pB.laneWidth || 12), pA.roadClass);
+
+  if (isWeaving) {
+    return {
+      kind: 'weaving_aux',
+      topDelta,
+      bottomDelta,
+      medianChange,
+      curbShoulderChange,
+      bikeBusChange,
+      recommendedLengthFt: 48,
+      realMutcdTaperFt: Math.max(ttc.mergingTaperFt, 500),
+      summary: 'Continuous Auxiliary Weaving Lane (3\'×9\' dotted)',
+      citation: 'MUTCD Fig. 3B-8B / AASHTO Green Book Ch. 10',
+    };
+  }
+
+  const maxLaneChange = Math.max(Math.abs(topDelta), Math.abs(bottomDelta));
+  const hasAdd = topDelta > 0 || bottomDelta > 0;
+  const hasDrop = topDelta < 0 || bottomDelta < 0;
+
+  if (maxLaneChange === 0 && !medianChange && !curbShoulderChange && !bikeBusChange) {
+    return {
+      kind: 'flush',
+      topDelta: 0,
+      bottomDelta: 0,
+      medianChange: false,
+      curbShoulderChange: false,
+      bikeBusChange: false,
+      recommendedLengthFt: 0,
+      realMutcdTaperFt: 0,
+      summary: 'Flush Match — Continuous Cross-Section',
+      citation: 'UDOT / MUTCD Standard Alignment',
+    };
+  }
+
+  let kind: TransitionKind = 'cross_section_change';
+  let summary = 'Cross-Section Transition';
+  let citation = 'MUTCD Ch. 3B / UDOT RDM';
+  let recLen = 28;
+
+  if (hasDrop && !hasAdd) {
+    kind = 'lane_drop';
+    const parts: string[] = [];
+    if (bottomDelta < 0) parts.push(`EB/SB ${Math.abs(bottomDelta)}L Merge`);
+    if (topDelta < 0) parts.push(`WB/NB ${Math.abs(topDelta)}L Drop`);
+    summary = `Lane Reduction Taper (${parts.join(', ')})`;
+    citation = 'MUTCD Fig. 3B-14 / Table 6C-3';
+    recLen = Math.min(64, 34 + maxLaneChange * 10);
+  } else if (hasAdd && !hasDrop) {
+    kind = 'lane_add';
+    const parts: string[] = [];
+    if (bottomDelta > 0) parts.push(`EB/SB +${bottomDelta}L`);
+    if (topDelta > 0) parts.push(`WB/NB +${topDelta}L`);
+    summary = `Lane-Add Diverging Taper (${parts.join(', ')})`;
+    citation = 'MUTCD Sec. 3B.09 / UDOT RDM';
+    recLen = Math.min(58, 30 + maxLaneChange * 10);
+  } else if (hasAdd && hasDrop) {
+    kind = 'lane_drop';
+    summary = `Lane Transition (WB ${topDelta > 0 ? '+' : ''}${topDelta}L, EB ${bottomDelta > 0 ? '+' : ''}${bottomDelta}L)`;
+    citation = 'MUTCD Fig. 3B-14';
+    recLen = 46;
+  } else if (medianChange) {
+    summary = 'Median Transition & Gore Taper';
+    citation = 'MUTCD Sec. 3B.10 / UDOT PM';
+    recLen = 30;
+  } else if (curbShoulderChange) {
+    summary = 'Curb-to-Shoulder Transition';
+    citation = 'AASHTO Green Book Ch. 4';
+    recLen = 24;
+  } else if (bikeBusChange) {
+    summary = 'Bike / Bus / Trail Transition';
+    citation = 'MUTCD Part 9 & Sec. 3H.06/.07';
+    recLen = 24;
+  }
+
+  return {
+    kind,
+    topDelta,
+    bottomDelta,
+    medianChange,
+    curbShoulderChange,
+    bikeBusChange,
+    recommendedLengthFt: recLen,
+    realMutcdTaperFt: ttc.mergingTaperFt,
+    summary,
+    citation,
+  };
+}
+
+export interface SnapCandidate {
+  fromBlockId: string;
+  fromPortId: Port['portId'];
+  toBlockId: string;
+  toPortId: Port['portId'];
+  snappedX: number;
+  snappedY: number;
+  distanceFt: number;
+  spec: TransitionSpec;
+}
+
+/**
+ * Finds the best snap target between a moving block's open ports and existing blocks' ports.
+ */
+export function findSnapCandidate(
+  movingBlock: RoadBlock,
+  otherBlocks: RoadBlock[],
+  existingConnections: Connection[],
+  thresholdFt = 20,
+): SnapCandidate | null {
+  const occupied = new Set<string>();
+  for (const c of existingConnections) {
+    occupied.add(`${c.fromBlockId}:${c.fromPortId}`);
+    occupied.add(`${c.toBlockId}:${c.toPortId}`);
+  }
+
+  const movingPorts = getBlockPorts(movingBlock).filter(
+    (p) => !occupied.has(`${p.blockId}:${p.portId}`),
+  );
+
+  // Hoisted: compute each other block's free ports once (was recomputed per moving port).
+  const otherFree: { ob: RoadBlock; ports: ReturnType<typeof getBlockPorts> }[] = [];
+  for (const ob of otherBlocks) {
+    if (ob.id === movingBlock.id) continue;
+    otherFree.push({
+      ob,
+      ports: getBlockPorts(ob).filter((p) => !occupied.has(`${p.blockId}:${p.portId}`)),
+    });
+  }
+
+  let best: SnapCandidate | null = null;
+  for (const mp of movingPorts) {
+    for (const { ob, ports: otherPorts } of otherFree) {
+      for (const op of otherPorts) {
+        if (!areAnglesOpposite(op.angleDeg, mp.angleDeg)) continue;
+        const dist = Math.hypot(mp.x - op.x, mp.y - op.y);
+        if (dist > thresholdFt) continue;
+
+        const spec = analyzePortTransition(op, mp, ob, movingBlock);
+        const gap = spec.recommendedLengthFt;
+        const rad = (op.angleDeg * Math.PI) / 180;
+        const targetPortX = op.x + Math.cos(rad) * gap;
+        const targetPortY = op.y + Math.sin(rad) * gap;
+        const snappedX = movingBlock.x + (targetPortX - mp.x);
+        const snappedY = movingBlock.y + (targetPortY - mp.y);
+
+        if (!best || dist < best.distanceFt) {
+          best = {
+            fromBlockId: ob.id,
+            fromPortId: op.portId,
+            toBlockId: movingBlock.id,
+            toPortId: mp.portId,
+            snappedX,
+            snappedY,
+            distanceFt: dist,
+            spec,
+          };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Recomputes every Connection's TransitionSpec and propagates gap-length displacements
+ * downstream using cycle-safe BFS so edited blocks stay smoothly connected without overlap.
+ */
+export function reconcileConnections(
+  blocks: RoadBlock[],
+  connections: Connection[],
+): { blocks: RoadBlock[]; connections: Connection[] } {
+  const nextBlocks = blocks.map((b) => ({ ...b }));
+  const blockMap = new Map<string, RoadBlock>(nextBlocks.map((b) => [b.id, b]));
+  const nextConns: Connection[] = [];
+
+  for (const conn of connections) {
+    const bA = blockMap.get(conn.fromBlockId);
+    const bB = blockMap.get(conn.toBlockId);
+    if (!bA || !bB) continue;
+    const pA = getPortById(bA, conn.fromPortId);
+    const pB = getPortById(bB, conn.toPortId);
+    if (!pA || !pB) continue;
+
+    const spec = analyzePortTransition(pA, pB, bA, bB);
+    nextConns.push({ ...conn, spec });
+  }
+
+  // Build directed adjacency from fromBlockId -> connections for clean left-to-right / tree propagation
+  const adj = new Map<string, Connection[]>();
+  for (const c of nextConns) {
+    const list = adj.get(c.fromBlockId) ?? [];
+    list.push(c);
+    adj.set(c.fromBlockId, list);
+  }
+
+  // Identify root blocks (no incoming connection)
+  const hasIncoming = new Set(nextConns.map((c) => c.toBlockId));
+  const roots = nextBlocks.filter((b) => !hasIncoming.has(b.id));
+  const queue: string[] = roots.length > 0 ? roots.map((r) => r.id) : nextBlocks.slice(0, 1).map((b) => b.id);
+  const visited = new Set<string>(queue);
+
+  while (queue.length > 0) {
+    const currId = queue.shift()!;
+    const currBlock = blockMap.get(currId);
+    if (!currBlock) continue;
+
+    const outgoing = adj.get(currId) ?? [];
+    for (const conn of outgoing) {
+      if (visited.has(conn.toBlockId)) continue;
+      const targetBlock = blockMap.get(conn.toBlockId);
+      if (!targetBlock) continue;
+
+      const pA = getPortById(currBlock, conn.fromPortId);
+      const pB = getPortById(targetBlock, conn.toPortId);
+      if (!pA || !pB) continue;
+
+      // Keep main-line aligned with exact gap length (skip free-angle ramps if not aligned)
+      const gap = conn.customLengthFt ?? conn.spec.recommendedLengthFt;
+      const rad = (pA.angleDeg * Math.PI) / 180;
+      const desiredX = pA.x + Math.cos(rad) * gap;
+      const desiredY = pA.y + Math.sin(rad) * gap;
+      const dx = desiredX - pB.x;
+      const dy = desiredY - pB.y;
+      if (Math.hypot(dx, dy) > 0.05) {
+        targetBlock.x += dx;
+        targetBlock.y += dy;
+      }
+
+      visited.add(conn.toBlockId);
+      queue.push(conn.toBlockId);
+    }
+  }
+
+  // Re-check all connection specs after displacement (pure safety pass)
+  return { blocks: nextBlocks, connections: nextConns };
+}
+
+/**
+ * Translates all blocks, work zones, assets, and dimension callouts so the network
+ * sits centered inside [0..sheetWidthFt, 0..sheetHeightFt] with bottom margin clearance.
+ */
+export function centerNetworkOffsets(
+  blocks: RoadBlock[],
+  sheetWidthFt: number,
+  sheetHeightFt: number,
+): { dx: number; dy: number } {
+  if (blocks.length === 0) return { dx: 0, dy: 0 };
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const b of blocks) {
+    const hl = b.length / 2;
+    if (b.x - hl < minX) minX = b.x - hl;
+    if (b.x + hl > maxX) maxX = b.x + hl;
+    if (b.y - 30 < minY) minY = b.y - 30;
+    if (b.y + 30 > maxY) maxY = b.y + 30;
+  }
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  return {
+    dx: sheetWidthFt / 2 - cx,
+    dy: sheetHeightFt * 0.46 - cy,
+  };
+}
+
+/**
+ * Helper to create a properly typed Connection between two blocks/ports.
+ */
+export function createConnection(
+  fromBlock: RoadBlock,
+  fromPortId: Port['portId'],
+  toBlock: RoadBlock,
+  toPortId: Port['portId'],
+  id?: string,
+): Connection | null {
+  const pA = getPortById(fromBlock, fromPortId);
+  const pB = getPortById(toBlock, toPortId);
+  if (!pA || !pB) return null;
+  const spec = analyzePortTransition(pA, pB, fromBlock, toBlock);
+  return {
+    id: id ?? `conn-${fromBlock.id}-${toBlock.id}-${Math.random().toString(36).slice(2, 6)}`,
+    fromBlockId: fromBlock.id,
+    fromPortId,
+    toBlockId: toBlock.id,
+    toPortId,
+    dropSide: 'outside',
+    showMergeArrows: true,
+    showBreakMarks: false,
+    spec,
+  };
+}
