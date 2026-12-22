@@ -355,13 +355,15 @@ export function Crosswalk({
 
   const isSchool = style === 'utah_school';
   const mainColor = isSchool ? '#E5F500' : color;
+  const borderW = MUTCD_LINE.crosswalkBorder12in; // 12" transverse lines per UDOT DM 9.3
 
   return (
     <g transform={`translate(${x} ${y}) rotate(${angle})`}>
-      {(style === 'parallel' || style === 'ladder' || isSchool) && (
+      {/* UDOT DM 9.3: 12" transverse border lines frame Standard (parallel) & Special Emphasis (continental/ladder) crosswalks */}
+      {(style === 'parallel' || style === 'continental' || style === 'ladder' || isSchool) && (
         <>
-          <line x1={-hs} y1={-hw} x2={hs} y2={-hw} stroke={color} strokeWidth={0.65} />
-          <line x1={-hs} y1={hw} x2={hs} y2={hw} stroke={color} strokeWidth={0.65} />
+          <line x1={-hs} y1={-hw} x2={hs} y2={-hw} stroke={color} strokeWidth={borderW} />
+          <line x1={-hs} y1={hw} x2={hs} y2={hw} stroke={color} strokeWidth={borderW} />
         </>
       )}
       {(style === 'continental' || style === 'ladder' || isSchool) &&
@@ -369,9 +371,9 @@ export function Crosswalk({
           <rect
             key={i}
             x={start + i * step}
-            y={-hw + (style === 'continental' ? 0 : 0.4)}
+            y={-hw + borderW * 0.5}
             width={barW}
-            height={width - (style === 'continental' ? 0 : 0.8)}
+            height={Math.max(1, width - borderW)}
             fill={isSchool ? '#FFFFFF' : mainColor}
           />
         ))}

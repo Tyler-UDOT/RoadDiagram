@@ -89,28 +89,31 @@ function renderMainlineWithExpress(
   for (const side of [layout.top, layout.bottom]) {
     const spec = side.sign === -1 ? block.profile.top : block.profile.bottom;
     const tAngle = side.sign === -1 ? 180 : 0;
-    // HOV / UDOT Express Lane (automatically dotted access across interchanges!)
+    // HOV / UDOT Express Lane (DM 10.5: 4 ft buffer with 10" lines; dotted GP edge in access zones)
     if (side.hovBand) {
-      const sepY = side.hovBand.y1;
+      const lw10 = MUTCD_LINE.express10in;
       const midY = (side.hovBand.y0 + side.hovBand.y1) / 2;
+      const buf = side.hovBufferBand;
+      const yInner = buf ? buf.y0 + side.sign * (lw10 / 2) : side.hovBand.y1 - 0.5;
+      const yOuter = buf ? buf.y1 - side.sign * (lw10 / 2) : side.hovBand.y1 + 0.5;
       if (expressAccess) {
         mk.push(
           <line
             key={`ex-acc-${side.sign}`}
             x1={x0}
-            y1={sepY}
+            y1={yOuter}
             x2={x1}
-            y2={sepY}
+            y2={yOuter}
             stroke={palette.white}
-            strokeWidth={MUTCD_LINE.wide8in * 0.85}
+            strokeWidth={lw10}
             strokeDasharray={`${MUTCD_LINE.expressAccessLen} ${MUTCD_LINE.expressAccessGap}`}
           />,
         );
       } else {
         mk.push(
-          <g key={`ex-dw-${side.sign}`} stroke={palette.white} strokeWidth={MUTCD_LINE.wide8in * 0.8}>
-            <line x1={x0} y1={sepY - 0.5} x2={x1} y2={sepY - 0.5} />
-            <line x1={x0} y1={sepY + 0.5} x2={x1} y2={sepY + 0.5} />
+          <g key={`ex-dw-${side.sign}`} stroke={palette.white} strokeWidth={lw10}>
+            <line x1={x0} y1={yInner} x2={x1} y2={yInner} />
+            <line x1={x0} y1={yOuter} x2={x1} y2={yOuter} />
           </g>,
         );
       }
@@ -288,7 +291,7 @@ export function renderExitRampBlock(
             <line x1={x0} y1={yBase} x2={xTaperStart} y2={yBase} stroke={palette.white} strokeWidth={MUTCD_LINE.edge6in} />
             <line x1={goreApexX} y1={yBase} x2={x1} y2={yBase} stroke={palette.white} strokeWidth={MUTCD_LINE.wide8in} />
 
-            {/* Parallel decel / EXIT ONLY dotted extension line */}
+            {/* Parallel decel dotted extension line (4" dotted white per UDOT DM 10.4) */}
             {isParallel && !isLaneDrop && (
               <line
                 x1={xTaperStart}
@@ -296,7 +299,7 @@ export function renderExitRampBlock(
                 x2={goreApexX}
                 y2={yBase}
                 stroke={palette.white}
-                strokeWidth={MUTCD_LINE.wide8in}
+                strokeWidth={MUTCD_LINE.normal4in}
                 strokeDasharray={`${MUTCD_LINE.dottedLen} ${MUTCD_LINE.dottedGap}`}
               />
             )}
@@ -332,7 +335,7 @@ export function renderExitRampBlock(
             />
             {chevrons}
 
-            {/* MUTCD Sec. 3B.06 required 6" solid yellow left ramp edge line downstream of neutral gore */}
+            {/* MUTCD Sec. 3B.06 / UDOT DM 10.4 solid yellow left ramp edge line downstream of neutral gore */}
             {!isLoop && (
               <line
                 x1={goreBotX}
@@ -340,18 +343,18 @@ export function renderExitRampBlock(
                 x2={xExitEnd}
                 y2={yRampInnerEnd}
                 stroke={palette.yellow}
-                strokeWidth={MUTCD_LINE.edge6in}
+                strokeWidth={MUTCD_LINE.normal4in}
               />
             )}
 
-            {/* Outer ramp 6" solid white right edge line */}
+            {/* Outer ramp solid white right edge line */}
             <line
               x1={xTaperStart}
               y1={yBase + 1}
               x2={goreApexX}
               y2={yBase + rampW + 1}
               stroke={palette.white}
-              strokeWidth={MUTCD_LINE.edge6in}
+              strokeWidth={MUTCD_LINE.normal4in}
             />
             {!isLoop && (
               <line
@@ -360,7 +363,7 @@ export function renderExitRampBlock(
                 x2={xExitEnd}
                 y2={yRampOuter}
                 stroke={palette.white}
-                strokeWidth={MUTCD_LINE.edge6in}
+                strokeWidth={MUTCD_LINE.normal4in}
               />
             )}
             {/* Two-lane exit lane line */}
@@ -376,15 +379,17 @@ export function renderExitRampBlock(
               />
             )}
 
-            {/* Exit arrow */}
-            <MutcdArrow
-              x={xDecelEnd - 12}
-              y={yBase + 5.6}
-              angle={isLoop ? 18 : 12}
-              kind={design === 'two_lane_optional' ? 'thru_right' : 'right'}
-              scale={0.72}
-              color={palette.white}
-            />
+            {/* Optional lane split arrow only on 2-lane optional exit (UDOT DM 10.4: no turn arrow on standard 1-lane exits) */}
+            {design === 'two_lane_optional' && (
+              <MutcdArrow
+                x={xDecelEnd - 12}
+                y={yBase + 5.6}
+                angle={12}
+                kind="thru_right"
+                scale={0.72}
+                color={palette.white}
+              />
+            )}
             {/* Ramp label */}
             <g
               transform={`translate(${x0 + 16} ${yBase + rampW + 12}) ${s === -1 ? (block.rampSide === 'both' ? 'scale(-1 -1)' : 'scale(1 -1)') : ''}`}
@@ -486,7 +491,7 @@ export function renderEntranceRampBlock(
                 x2={xAccelEnd}
                 y2={yBase}
                 stroke={palette.white}
-                strokeWidth={MUTCD_LINE.wide8in}
+                strokeWidth={MUTCD_LINE.normal4in}
                 strokeDasharray={`${MUTCD_LINE.dottedLen} ${MUTCD_LINE.dottedGap}`}
               />
             )}
@@ -497,7 +502,7 @@ export function renderEntranceRampBlock(
                 x2={xAccelEnd}
                 y2={yBase}
                 stroke={palette.white}
-                strokeWidth={MUTCD_LINE.wide8in}
+                strokeWidth={MUTCD_LINE.normal4in}
                 strokeDasharray="3 9"
               />
             )}
@@ -522,20 +527,20 @@ export function renderEntranceRampBlock(
               strokeWidth={MUTCD_LINE.edge6in}
             />
 
-            {/* MUTCD Sec. 3B.06 incoming ramp 6" solid yellow left edge line & 6" solid white right edge line */}
+            {/* UDOT DM 10.2 incoming ramp 4" solid yellow left edge line & 4" solid white right edge line */}
             <line
               x1={x0}
               y1={yRampStart + 0.35}
               x2={goreBotX}
               y2={yBase + 10}
               stroke={palette.yellow}
-              strokeWidth={MUTCD_LINE.edge6in}
+              strokeWidth={MUTCD_LINE.normal4in}
             />
             <polyline
               points={`${x0},${yRampStart + Math.min(rampW, 13)} ${xMergeGore - 4},${yBase + rampW + 0.5} ${xAccelEnd},${yBase + (isLaneAdd ? rampW : 0)}`}
               fill="none"
               stroke={palette.white}
-              strokeWidth={MUTCD_LINE.edge6in}
+              strokeWidth={MUTCD_LINE.normal4in}
             />
 
             {/* Triangular Entrance Gore */}
@@ -552,8 +557,8 @@ export function renderEntranceRampBlock(
               </>
             )}
 
-            {/* Curved Merge Arrow (for non-lane-add ramps) */}
-            {!isLaneAdd && (
+            {/* Curved Merge Arrow only for 2-lane tapered ramp merge (UDOT DM 10.2: no arrow on standard 1-lane parallel entrance) */}
+            {design === 'two_lane_tapered_merge' && (
               <MutcdArrow
                 x={xAccelEnd - 12}
                 y={yBase + 5.6}

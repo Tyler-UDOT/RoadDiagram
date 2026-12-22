@@ -10,15 +10,20 @@ import type {
  */
 export const MUTCD_LINE = {
   normal4in: 4 / 12, // 0.333 ft — standard lane lines, centerlines
-  edge6in: 6 / 12, // 0.50 ft — freeway/rural edge lines (UDOT typical)
-  wide8in: 8 / 12, // 0.667 ft — channelizing, gore, Express Lane, turn-bay, bike
+  edge6in: 6 / 12, // 0.50 ft — freeway/rural edge lines (UDOT DM 10.5 / typical)
+  wide8in: 8 / 12, // 0.667 ft — channelizing, gore, turn-bay, bike separation
+  express10in: 10 / 12, // 0.833 ft — UDOT DM 10.5 Express Lane double solid white & dotted access
+  expressBufferFt: 4.0, // 4 ft outside-to-outside UDOT DM 10.5 Express Lane separation buffer
   doubleGap4in: 4 / 12, // gap between double yellow or double white lines
-  doubleWhiteGap6in: 6 / 12, // crisp visible gap for UDOT 8" Express Lane double white
-  stopBar24in: 2.0, // 24 in solid white stop line
-  crosswalkBar24in: 2.0, // 24 in UDOT high-visibility continental bar
+  doubleWhiteGap6in: 6 / 12, // gap for standard double white channelizing lines
+  stopBar12in: 1.0, // 12 in solid white stop line at marked crosswalks (UDOT DM 9.2 Note F / DM 9.3)
+  stopBar24in: 2.0, // 24 in solid white stop line at school crossings & unmarked intersections
+  crosswalkBar24in: 2.0, // 24 in UDOT DM 9.3 Special Emphasis longitudinal bar
   crosswalkGap24in: 2.0, // 24 in spacing
+  crosswalkBorder12in: 1.0, // 12 in UDOT DM 9.3 transverse crosswalk border lines
   crosswalkWidthFt: 10.0, // UDOT 10 ft crosswalk width
-  stopBarSetbackFt: 4.0, // 4 ft advance setback from crosswalk
+  stopBarSetbackFt: 4.0, // 4 ft advance setback from crosswalk (UDOT DM 9.3)
+  bikeWidthFt: 6.0, // 6 ft standard UDOT DM 4.7 Table 1 bike lane width
   curbGutterPanFt: 2.5, // UDOT Type A/B 2'-6" curb & gutter
   dwsDepthFt: 2.0, // 24 in detectable warning surface pad depth
   railGaugeFt: 4.708, // 4 ft 8.5 in standard gauge (UTA TRAX)

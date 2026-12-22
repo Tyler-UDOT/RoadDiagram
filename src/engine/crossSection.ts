@@ -7,6 +7,7 @@ export interface LateralBand {
   width: number;
   kind:
     | 'hov'
+    | 'hov_buffer'
     | 'thru'
     | 'left_turn'
     | 'right_turn'
@@ -31,6 +32,7 @@ export interface SideLayout {
   outerEdge: number; // signed y (includes park strip, sidewalk, trail)
   travelLaneBands: LateralBand[]; // thru + turn
   hovBand?: LateralBand;
+  hovBufferBand?: LateralBand;
   busBand?: LateralBand;
   bikeBand?: LateralBand;
   bikeBufferBand?: LateralBand;
@@ -95,11 +97,19 @@ function buildSide(spec: SideSpec, laneWidth: number, startAbs: number, sign: -1
     return band;
   };
 
-  // Order from centerline outward:
-  // HOV (inside) -> Left turn -> Through lanes -> Right turn -> Bus -> Bike buffer -> Bike -> Parking -> Shoulder -> Curb -> Park strip -> Sidewalk -> Trail
+  // Order from centerline outward (UDOT DM 4.7, DM 9.1, DM 10.5):
+  // HOV (inside) -> Express 4' Buffer (DM 10.5) -> Median Busway (center-running BRT/bus lane)
+  // -> Left turn -> Through lanes -> Right turn -> Bike buffer -> Bike (6' std) -> Parking -> Shoulder -> Curb -> Park strip -> Sidewalk -> Trail
   const hovBand = spec.hovLane ? pushBand('hov', laneWidth) : undefined;
-  const travelLaneBands: LateralBand[] = [];
+  const hovBufferBand =
+    spec.hovLane && (spec.hovType === 'buffer_double_white' || spec.hovType === 'express_dotted_access')
+      ? pushBand('hov_buffer', MUTCD_LINE.expressBufferFt)
+      : undefined;
 
+  // Dedicated bus lanes run in the center median (UTA BRT / center busway); curbside bus stops remain on the right curb
+  const busBand = spec.busLane ? pushBand('bus', spec.busWidth ?? Math.max(11, laneWidth)) : undefined;
+
+  const travelLaneBands: LateralBand[] = [];
   for (let i = 0; i < Math.max(0, spec.leftTurnLanes); i++) {
     const b = pushBand('left_turn', Math.min(laneWidth, 11), i);
     if (b) travelLaneBands.push(b);
@@ -113,11 +123,9 @@ function buildSide(spec: SideSpec, laneWidth: number, startAbs: number, sign: -1
     if (b) travelLaneBands.push(b);
   }
 
-  // UTA transit minimum bus lane width = 11 ft (respect custom override in Engineer mode)
-  const busBand = spec.busLane ? pushBand('bus', spec.busWidth ?? Math.max(11, laneWidth)) : undefined;
   const bikeBufferBand =
     spec.bikeLane && spec.bikeBufferWidth > 0 ? pushBand('bike_buffer', spec.bikeBufferWidth) : undefined;
-  const bikeBand = spec.bikeLane ? pushBand('bike', Math.max(4, spec.bikeWidth || 5)) : undefined;
+  const bikeBand = spec.bikeLane ? pushBand('bike', Math.max(4, spec.bikeWidth || MUTCD_LINE.bikeWidthFt)) : undefined;
   const parkingBand = spec.parkingLane ? pushBand('parking', Math.max(7, spec.parkingWidth || 8)) : undefined;
   const shoulderBand = spec.shoulderWidth > 0 ? pushBand('shoulder', spec.shoulderWidth) : undefined;
 
@@ -139,6 +147,7 @@ function buildSide(spec: SideSpec, laneWidth: number, startAbs: number, sign: -1
     outerEdge,
     travelLaneBands,
     hovBand,
+    hovBufferBand,
     busBand,
     bikeBand,
     bikeBufferBand,
@@ -205,7 +214,7 @@ export function makeSideSpec(overrides: Partial<SideSpec> = {}): SideSpec {
     busRedPaint: true,
     bikeLane: false,
     bikeGreenPaint: true,
-    bikeWidth: 5,
+    bikeWidth: 6,
     bikeBufferWidth: 0,
     parkingLane: false,
     parkingWidth: 8,

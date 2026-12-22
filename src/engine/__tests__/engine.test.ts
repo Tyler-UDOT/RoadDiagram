@@ -242,4 +242,32 @@ describe('RoadCraft TTC Studio Engine', () => {
     expect(() => parseDesignJson('{ not json')).toThrow(/not valid JSON/i);
     expect(() => parseDesignJson('{"hello":"world"}')).toThrow(/Unrecognized file format/i);
   });
+
+  it('enforces UDOT DM cross-section standards: median bus lane, 4 ft Express buffer, 6 ft bike lane, and BA 5B2 cable median', () => {
+    // 1. Center median bus lane sits INSIDE through lanes (not on outside shoulder)
+    const street = createDefaultBlock('urban_street', 120, 60);
+    street.profile.bottom.busLane = true;
+    street.profile.bottom.bikeLane = true;
+    const lay = computeCrossSectionLayout(street.profile);
+    expect(lay.bottom.busBand).toBeDefined();
+    expect(lay.bottom.travelLaneBands.length).toBeGreaterThanOrEqual(1);
+    expect(Math.abs(lay.bottom.busBand!.y1)).toBeLessThanOrEqual(Math.abs(lay.bottom.travelLaneBands[0].y0) + 1e-6);
+
+    // 2. UDOT DM 4.7 Table 1: standard bike lane width is 6 ft
+    expect(lay.bottom.bikeBand?.width).toBe(6);
+
+    // 3. UDOT DM 10.5: 4 ft Express Lane buffer band
+    const fwy = createDefaultBlock('interstate', 120, 60);
+    const fwyLay = computeCrossSectionLayout(fwy.profile);
+    expect(fwyLay.bottom.hovBand).toBeDefined();
+    expect(fwyLay.bottom.hovBufferBand?.width).toBe(4);
+    expect(fwyLay.bottom.shoulderBand?.width).toBe(10);
+
+    // 4. UDOT BA 5B2: cable barrier median < 16 ft triggers compliance warning
+    fwy.profile.medianType = 'cable_barrier';
+    fwy.profile.medianWidth = 10;
+    const blank = createBlankProject();
+    const findings = runUdotComplianceCheck({ ...blank, blocks: [fwy] });
+    expect(findings.some((f) => f.id.startsWith('cable-med-'))).toBe(true);
+  });
 });

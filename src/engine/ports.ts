@@ -244,7 +244,7 @@ export function getBlockPorts(block: RoadBlock): Port[] {
       lightRailDynamicEnvelope: false,
       lightRailPlatform: false,
       top: makeSideSpec({ lanes: 0, shoulderWidth: 4, curbAndGutter: false, sidewalkWidth: 0 }),
-      bottom: makeSideSpec({ lanes: rampLanes, shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 }),
+      bottom: makeSideSpec({ lanes: rampLanes, shoulderWidth: 8, curbAndGutter: false, sidewalkWidth: 0 }),
     };
     const ports: Port[] = [
       addLocal('west', -halfLen, 0, 180, westProf, 'mainline'),
@@ -277,7 +277,7 @@ export function getBlockPorts(block: RoadBlock): Port[] {
       lightRailDynamicEnvelope: false,
       lightRailPlatform: false,
       top: makeSideSpec({ lanes: 0, shoulderWidth: 4, curbAndGutter: false, sidewalkWidth: 0 }),
-      bottom: makeSideSpec({ lanes: rampLanes, shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 }),
+      bottom: makeSideSpec({ lanes: rampLanes, shoulderWidth: 8, curbAndGutter: false, sidewalkWidth: 0 }),
     };
     const ports: Port[] = [
       addLocal('west', -halfLen, 0, 180, westProf, 'mainline'),

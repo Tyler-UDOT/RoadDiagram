@@ -268,8 +268,8 @@ export function createDefaultBlock(
           lightRail: false,
           lightRailDynamicEnvelope: false,
           lightRailPlatform: false,
-          top: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
-          bottom: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 8, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+          top: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 10, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'buffer_double_white', shoulderWidth: 10, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
         },
       };
 
@@ -295,8 +295,8 @@ export function createDefaultBlock(
           lightRail: false,
           lightRailDynamicEnvelope: false,
           lightRailPlatform: false,
-          top: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 }),
-          bottom: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 }),
+          top: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 10, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 10, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
         },
       };
 
@@ -322,8 +322,8 @@ export function createDefaultBlock(
           lightRail: false,
           lightRailDynamicEnvelope: false,
           lightRailPlatform: false,
-          top: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 }),
-          bottom: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 }),
+          top: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 10, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
+          bottom: makeSideSpec({ lanes: 2, hovLane: true, hovType: 'express_dotted_access', shoulderWidth: 10, rumbleStrips: true, curbAndGutter: false, sidewalkWidth: 0 }),
         },
       };
 

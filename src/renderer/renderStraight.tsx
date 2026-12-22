@@ -419,50 +419,18 @@ function renderSideBands(
   if (side.busBand && spec.busRedPaint) {
     const by = Math.min(side.busBand.y0, side.busBand.y1);
     const bh = side.busBand.width;
-    const segs: { s: number; e: number; dashed: boolean }[] = [];
-    const sorted = [...driveways].sort((a, b) => a.offsetRatio - b.offsetRatio);
-    let cursor = x0;
-    for (const d of sorted) {
-      const cx = x0 + d.offsetRatio * len;
-      const d0 = Math.max(cursor, cx - d.widthFt / 2 - 2);
-      const d1 = Math.min(x1, cx + d.widthFt / 2 + 2);
-      if (d0 > cursor) segs.push({ s: cursor, e: d0, dashed: false });
-      if (d1 > d0) segs.push({ s: d0, e: d1, dashed: true });
-      cursor = Math.max(cursor, d1);
-    }
-    if (cursor < x1) segs.push({ s: cursor, e: x1, dashed: false });
-
     buckets.colored.push(
       wrapTransform(
         block,
         `${k}-bus-bg`,
-        <g>
-          {segs.map((sg, idx) =>
-            sg.dashed ? (
-              <line
-                key={idx}
-                x1={sg.s}
-                y1={by + bh / 2}
-                x2={sg.e}
-                y2={by + bh / 2}
-                stroke={palette.busRed}
-                strokeWidth={bh}
-                strokeDasharray={`${MUTCD_LINE.busConflictLen} ${MUTCD_LINE.busConflictGap}`}
-                opacity={0.9}
-              />
-            ) : (
-              <rect
-                key={idx}
-                x={sg.s}
-                y={by}
-                width={sg.e - sg.s}
-                height={bh}
-                fill={palette.busRed}
-                opacity={palette.isTextured ? 0.72 : 0.86}
-              />
-            ),
-          )}
-        </g>,
+        <rect
+          x={x0}
+          y={by}
+          width={len}
+          height={bh}
+          fill={palette.busRed}
+          opacity={palette.isTextured ? 0.72 : 0.86}
+        />,
       ),
     );
   }
@@ -655,13 +623,14 @@ function renderSideBands(
   // Lane markings: HOV, through lanes, bus, bike buffer, bike, parking, shoulder edge + rumble strips
   const markingChildren: ReactNode[] = [];
 
-  // HOV / UDOT Express Lane separation
+  // HOV / UDOT Express Lane separation (UDOT DM 10.5: 4 ft outside-to-outside buffer with 10" lines)
   if (side.hovBand) {
     const sepY = side.hovBand.y1;
     const midY = (side.hovBand.y0 + side.hovBand.y1) / 2;
     const isExpressDotted = spec.hovType === 'express_dotted_access';
     const isDouble = spec.hovType === 'buffer_double_white';
     const isBarrier = spec.hovType === 'barrier';
+    const lw10 = MUTCD_LINE.express10in;
 
     if (isBarrier) {
       markingChildren.push(
@@ -676,26 +645,28 @@ function renderSideBands(
           strokeWidth={0.14}
         />,
       );
-    } else if (isDouble) {
-      // UDOT I-15 Express Lane: 8" double solid white line
-      const g = MUTCD_LINE.doubleWhiteGap6in / 2 + MUTCD_LINE.wide8in / 2;
+    } else if (isDouble && side.hovBufferBand) {
+      // UDOT DM 10.5: 4 ft (outside-to-outside) Express Lane buffer bounded by double 10" solid white lines
+      const yInner = side.hovBufferBand.y0 + side.sign * (lw10 / 2);
+      const yOuter = side.hovBufferBand.y1 - side.sign * (lw10 / 2);
       markingChildren.push(
-        <g key="hov-dw" stroke={palette.white} strokeWidth={MUTCD_LINE.wide8in * 0.8}>
-          <line x1={x0} y1={sepY - g} x2={x1} y2={sepY - g} />
-          <line x1={x0} y1={sepY + g} x2={x1} y2={sepY + g} />
+        <g key="hov-dw" stroke={palette.white} strokeWidth={lw10}>
+          <line x1={x0} y1={yInner} x2={x1} y2={yInner} />
+          <line x1={x0} y1={yOuter} x2={x1} y2={yOuter} />
         </g>,
       );
-    } else if (isExpressDotted) {
-      // UDOT Express Lane access zone: 8" single dotted white line
+    } else if (isExpressDotted && side.hovBufferBand) {
+      // UDOT DM 10.5 Express Lane access opening: 10" dotted white line along the GP-lane edge of the 4 ft buffer
+      const yOuter = side.hovBufferBand.y1 - side.sign * (lw10 / 2);
       markingChildren.push(
         <line
           key="hov-dot"
           x1={x0}
-          y1={sepY}
+          y1={yOuter}
           x2={x1}
-          y2={sepY}
+          y2={yOuter}
           stroke={palette.white}
-          strokeWidth={MUTCD_LINE.wide8in * 0.85}
+          strokeWidth={lw10}
           strokeDasharray={`${MUTCD_LINE.expressAccessLen} ${MUTCD_LINE.expressAccessGap}`}
         />,
       );
@@ -757,15 +728,15 @@ function renderSideBands(
     );
   }
 
-  // Bus lane boundary & BUS ONLY legend
+  // Center Median Bus Lane outer boundary (y1 separates median busway from travel lanes) & BUS ONLY legend
   if (side.busBand) {
     markingChildren.push(
       <line
         key="bus-sep"
         x1={x0}
-        y1={side.busBand.y0}
+        y1={side.busBand.y1}
         x2={x1}
-        y2={side.busBand.y0}
+        y2={side.busBand.y1}
         stroke={palette.white}
         strokeWidth={MUTCD_LINE.wide8in}
       />,
@@ -1170,12 +1141,17 @@ export function renderStraightBlock(
     const bayDepth = bs.pulloutBay ? 9.5 : 0;
 
     if (bs.pulloutBay) {
+      // UDOT DM 9.7 / DM 15.1: asymmetric 4:1 entry taper and 3:1 exit taper
+      const entryT = Math.min(16, bayDepth * 1.6);
+      const exitT = Math.min(12, bayDepth * 1.2);
+      const leftT = sign === 1 ? entryT : exitT;
+      const rightT = sign === 1 ? exitT : entryT;
       buckets.asphalt.push(
         wrapTransform(
           block,
           `${k}-bsp-bay-${bs.id}`,
           <polygon
-            points={`${bx - hb - 8},${edgeY} ${bx - hb},${edgeY + sign * bayDepth} ${bx + hb},${edgeY + sign * bayDepth} ${bx + hb + 8},${edgeY}`}
+            points={`${bx - hb - leftT},${edgeY} ${bx - hb},${edgeY + sign * bayDepth} ${bx + hb},${edgeY + sign * bayDepth} ${bx + hb + rightT},${edgeY}`}
             fill={palette.asphalt}
           />,
         ),

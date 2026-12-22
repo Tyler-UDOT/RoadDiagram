@@ -44,16 +44,28 @@ export function runUdotComplianceCheck(project: ProjectState): ComplianceFinding
           citation: 'UDOT / UTA Transit Design Criteria',
         });
       }
-      if (spec.bikeLane && spec.bikeWidth < 4) {
+      if (spec.bikeLane && spec.bikeWidth < 5) {
         findings.push({
           id: `bike-w-${b.id}-${sideName}`,
           level: 'warn',
           blockId: b.id,
-          title: `${b.label}: ${sideName} bike lane < 4 ft`,
-          detail: 'Minimum marked bike lane width is 4.0 ft (5.0 ft preferred adjacent to curb).',
-          citation: 'MUTCD 11th Ed. Part 9 / UDOT RDM',
+          title: `${b.label}: ${sideName} bike lane < 5 ft`,
+          detail: 'UDOT DM 4.7 Table 1 specifies 6.0 ft standard bike lanes (5.0 ft minimum on raised sidewalk-level or restripe projects).',
+          citation: 'UDOT DM 4.7 Table 1 (rev 09/26)',
         });
       }
+    }
+
+    // UDOT BA 5B2: Cable median barrier requires >= 16 ft median width
+    if (b.profile.medianType === 'cable_barrier' && (b.profile.medianWidth || 0) < 16) {
+      findings.push({
+        id: `cable-med-${b.id}`,
+        level: 'warn',
+        blockId: b.id,
+        title: `${b.label}: Cable barrier median < 16 ft`,
+        detail: 'UDOT Standard Drawing BA 5B2 requires at least a 16 ft median width for high-tension cable barrier deflection.',
+        citation: 'UDOT Standard Drawing BA 5B2',
+      });
     }
 
     // Rural highway rumble strips
@@ -80,7 +92,7 @@ export function runUdotComplianceCheck(project: ProjectState): ComplianceFinding
         blockId: b.id,
         title: `${b.label}: Gore chevrons disabled`,
         detail: 'UDOT recommends 8" channelizing lines with chevron hatching inside freeway neutral gores.',
-        citation: 'MUTCD Sec. 3B.05 / UDOT PM Series',
+        citation: 'MUTCD Sec. 3B.05 / UDOT DM 10.2 & 10.4',
       });
     }
 
@@ -91,7 +103,7 @@ export function runUdotComplianceCheck(project: ProjectState): ComplianceFinding
         level: 'info',
         blockId: b.id,
         title: `${b.label}: Right-side bus door crossover active`,
-        detail: 'EB/WB bus lanes braid before & after the center island so right-side bus doors serve the median platform (UVX style).',
+        detail: 'EB/WB median bus lanes braid before & after the center island so right-side bus doors serve the median platform (UVX style).',
         citation: 'UTA BRT / Center Island Transit Standard',
       });
     }
@@ -109,15 +121,15 @@ export function runUdotComplianceCheck(project: ProjectState): ComplianceFinding
     }
   }
 
-  // Check for high-speed lane-drop connections without merge arrows
+  // Check for high-speed lane-drop connections without merge arrows (UDOT DM 3.1 Note C >= 45 mph)
   for (const c of connections as Connection[]) {
     if (c.spec.kind === 'lane_drop' && !c.showMergeArrows) {
       findings.push({
         id: `merge-arr-${c.id}`,
         level: 'warn',
         title: 'Lane-reduction taper missing MUTCD merge arrows',
-        detail: 'Enable MUTCD Fig. 3B-14 curved lane-reduction arrows on lane-drop transitions.',
-        citation: 'MUTCD Sec. 3B.09 / Fig. 3B-14',
+        detail: 'UDOT DM 3.1 Note C requires lane-reduction arrows on lane drops with posted speed ≥ 45 mph.',
+        citation: 'UDOT DM 3.1 Note C / MUTCD Fig. 3B-14',
       });
     }
   }

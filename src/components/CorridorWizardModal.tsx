@@ -347,7 +347,7 @@ export function CorridorWizardModal({
         lanes,
         hovLane: fwyExpressLane,
         hovType: dotted ? 'express_dotted_access' : 'buffer_double_white',
-        shoulderWidth: 8,
+        shoulderWidth: 10,
         rumbleStrips: true,
         curbAndGutter: false,
         sidewalkWidth: 0,
@@ -361,7 +361,7 @@ export function CorridorWizardModal({
       en.length = 104;
       en.profile.speedLimit = fwySpeed;
       en.profile.medianType = fwyMedian;
-      en.profile.medianWidth = fwyMedian === 'depressed_grass' ? 14 : fwyMedian === 'cable_barrier' ? 8 : 4;
+      en.profile.medianWidth = fwyMedian === 'depressed_grass' ? 16 : fwyMedian === 'cable_barrier' ? 16 : 4;
       en.profile.top = mkFreewaySide(fwyWbLanes, true);
       en.profile.bottom = mkFreewaySide(fwyEbLanes, true);
       blocks.push(en);

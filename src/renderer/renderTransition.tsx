@@ -259,30 +259,49 @@ export function renderTransition(
     mk.push(line('bkl-b', layA.bottom.bikeBand.y0, layB.bottom.bikeBand.y0, palette.white, MUTCD_LINE.edge6in));
   }
 
-  // Continuing HOV / Express lane separators across transitions
+  // Continuing HOV / UDOT Express Lane (DM 10.5 4 ft buffer w/ 10" lines) across transitions
+  const lw10 = MUTCD_LINE.express10in;
   if (layA.top.hovBand && layB.top.hovBand) {
-    mk.push(
-      line(
-        'hov-t',
-        layA.top.hovBand.y1,
-        layB.top.hovBand.y1,
-        palette.white,
-        MUTCD_LINE.wide8in,
-        pA.profile.top.hovType === 'express_dotted_access' ? `${MUTCD_LINE.expressAccessLen} ${MUTCD_LINE.expressAccessGap}` : undefined,
-      ),
-    );
+    const isDot = pA.profile.top.hovType === 'express_dotted_access' || pB.profile.top.hovType === 'express_dotted_access';
+    const bA = layA.top.hovBufferBand;
+    const bB = layB.top.hovBufferBand;
+    if (bA && bB) {
+      const yOutA = bA.y1 + lw10 / 2;
+      const yOutB = bB.y1 + lw10 / 2;
+      if (isDot) {
+        mk.push(line('hov-t-dot', yOutA, yOutB, palette.white, lw10, `${MUTCD_LINE.expressAccessLen} ${MUTCD_LINE.expressAccessGap}`));
+      } else {
+        mk.push(line('hov-t-in', bA.y0 - lw10 / 2, bB.y0 - lw10 / 2, palette.white, lw10));
+        mk.push(line('hov-t-out', yOutA, yOutB, palette.white, lw10));
+      }
+    } else {
+      mk.push(line('hov-t', layA.top.hovBand.y1, layB.top.hovBand.y1, palette.white, MUTCD_LINE.wide8in));
+    }
   }
   if (layA.bottom.hovBand && layB.bottom.hovBand) {
-    mk.push(
-      line(
-        'hov-b',
-        layA.bottom.hovBand.y1,
-        layB.bottom.hovBand.y1,
-        palette.white,
-        MUTCD_LINE.wide8in,
-        pA.profile.bottom.hovType === 'express_dotted_access' ? `${MUTCD_LINE.expressAccessLen} ${MUTCD_LINE.expressAccessGap}` : undefined,
-      ),
-    );
+    const isDot = pA.profile.bottom.hovType === 'express_dotted_access' || pB.profile.bottom.hovType === 'express_dotted_access';
+    const bA = layA.bottom.hovBufferBand;
+    const bB = layB.bottom.hovBufferBand;
+    if (bA && bB) {
+      const yOutA = bA.y1 - lw10 / 2;
+      const yOutB = bB.y1 - lw10 / 2;
+      if (isDot) {
+        mk.push(line('hov-b-dot', yOutA, yOutB, palette.white, lw10, `${MUTCD_LINE.expressAccessLen} ${MUTCD_LINE.expressAccessGap}`));
+      } else {
+        mk.push(line('hov-b-in', bA.y0 + lw10 / 2, bB.y0 + lw10 / 2, palette.white, lw10));
+        mk.push(line('hov-b-out', yOutA, yOutB, palette.white, lw10));
+      }
+    } else {
+      mk.push(line('hov-b', layA.bottom.hovBand.y1, layB.bottom.hovBand.y1, palette.white, MUTCD_LINE.wide8in));
+    }
+  }
+
+  // Continuing center median busway outer boundary lines across transitions
+  if (layA.top.busBand && layB.top.busBand) {
+    mk.push(line('bus-sep-t', layA.top.busBand.y1, layB.top.busBand.y1, palette.white, MUTCD_LINE.wide8in));
+  }
+  if (layA.bottom.busBand && layB.bottom.busBand) {
+    mk.push(line('bus-sep-b', layA.bottom.busBand.y1, layB.bottom.busBand.y1, palette.white, MUTCD_LINE.wide8in));
   }
 
   // Continuing interior broken white travel lane lines across transition!
