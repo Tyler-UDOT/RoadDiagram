@@ -20,6 +20,7 @@ import type {
 import { createEmptyBuckets } from './layerTypes';
 import type { RenderContext } from './layerTypes';
 import { renderCurveBlock } from './renderCurve';
+import { EngineeringOverlaysLayer } from './renderEngineeringOverlays';
 import { renderIntersectionBlock } from './renderIntersection';
 import { renderDdiBlock, renderEntranceRampBlock, renderExitRampBlock } from './renderRamps';
 import { renderRoundaboutBlock } from './renderRoundabout';
@@ -56,6 +57,8 @@ export interface RoadMapSvgProps {
   onBlockContextMenu?: (blockId: string, e: ReactMouseEvent) => void;
   onBlockResizeMouseDown?: (blockId: string, edge: 'west' | 'east', e: ReactMouseEvent) => void;
   onTurnPocketResizeMouseDown?: (blockId: string, legKey: IntersectionLegKey, e: ReactMouseEvent) => void;
+  onIntersectionSkewMouseDown?: (blockId: string, e: ReactMouseEvent) => void;
+  onCurbRadiusMouseDown?: (blockId: string, e: ReactMouseEvent) => void;
   onPortAddClick?: (blockId: string, portId: PortId, e: ReactMouseEvent) => void;
   onDrivewayMouseDown?: (blockId: string, drivewayId: string, e: ReactMouseEvent) => void;
   onWorkZoneMouseDown?: (wzId: string, e: ReactMouseEvent) => void;
@@ -82,6 +85,8 @@ function RoadMapSvgImpl({
   onBlockContextMenu,
   onBlockResizeMouseDown,
   onTurnPocketResizeMouseDown,
+  onIntersectionSkewMouseDown,
+  onCurbRadiusMouseDown,
   onPortAddClick,
   onDrivewayMouseDown,
   onWorkZoneMouseDown,
@@ -565,6 +570,14 @@ function RoadMapSvgImpl({
         </g>
       )}
 
+      {/* PHASE 2 ENGINEERING OVERLAYS: Corridor Centerline Stationing, DM 9.1 QA & AASHTO Swept Paths */}
+      <EngineeringOverlaysLayer
+        sheet={sheet}
+        blocks={blocks}
+        connections={connections}
+        uiScale={uiScale}
+      />
+
       {/* INTERACTIVE HIT, MULTI-SELECT & DIRECT RESIZE/DRIVEWAY HANDLES (never included in exports!) */}
       {!forExport && (
         <g id="interactive-ui-layer">
@@ -725,6 +738,68 @@ function RoadMapSvgImpl({
                         </g>
                       );
                     })}
+
+                  {/* Direct Approach Skew Grip (Cyan) on Primary Selected Intersection */}
+                  {isPrimarySel &&
+                    onIntersectionSkewMouseDown &&
+                    (block.type === 'intersection_4way' || block.type === 'intersection_t') && (() => {
+                      const skew = (block.skewAngleDeg ?? 90) - 90;
+                      const rad = ((270 + skew) * Math.PI) / 180;
+                      const dist = block.length * 0.36;
+                      const gx = Math.cos(rad) * dist;
+                      const gy = Math.sin(rad) * dist;
+                      return (
+                        <g
+                          key={`skew-grip-${block.id}`}
+                          transform={`translate(${gx} ${gy})`}
+                          style={{ cursor: 'grab' }}
+                          onMouseDown={(e) => {
+                            e.stopPropagation();
+                            onIntersectionSkewMouseDown(block.id, e);
+                          }}
+                        >
+                          <title>{`Drag to skew cross-street angle (${Math.round(block.skewAngleDeg ?? 90)}°)`}</title>
+                          <circle
+                            r={2.3 * uiScale}
+                            fill="#06B6D4"
+                            stroke="#FFFFFF"
+                            strokeWidth={0.5 * uiScale}
+                          />
+                          <circle r={0.7 * uiScale} fill="#FFFFFF" />
+                        </g>
+                      );
+                    })()}
+
+                  {/* Direct Corner Curb-Radius Grip (Emerald) on Primary Selected Intersection */}
+                  {isPrimarySel &&
+                    onCurbRadiusMouseDown &&
+                    (block.type === 'intersection_4way' || block.type === 'intersection_t') && (() => {
+                      const rFt = block.legs?.west?.curbRadiusFt ?? 14;
+                      const offset = Math.min(block.length * 0.36, 22 + rFt * 0.35);
+                      return (
+                        <g
+                          key={`rad-grip-${block.id}`}
+                          transform={`translate(${-offset} ${offset})`}
+                          style={{ cursor: 'nwse-resize' }}
+                          onMouseDown={(e) => {
+                            e.stopPropagation();
+                            onCurbRadiusMouseDown(block.id, e);
+                          }}
+                        >
+                          <title>{`Drag to adjust corner curb radius (R = ${Math.round(rFt)} ft)`}</title>
+                          <rect
+                            x={-1.9 * uiScale}
+                            y={-1.9 * uiScale}
+                            width={3.8 * uiScale}
+                            height={3.8 * uiScale}
+                            rx={0.9 * uiScale}
+                            fill="#10B981"
+                            stroke="#FFFFFF"
+                            strokeWidth={0.5 * uiScale}
+                          />
+                        </g>
+                      );
+                    })()}
                 </g>
 
                 {/* Interactive "+" Port Extension Buttons on open ports */}

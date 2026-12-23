@@ -8,7 +8,7 @@ import type {
 } from '../types/road';
 import { alignProfileToNormal, cloneProfile } from './crossSection';
 import { defaultLeg, resolveIntersectionGeometry } from './intersectionGeometry';
-import { getPortById } from './ports';
+import { getCurveExitLocal, getPortById } from './ports';
 
 const LEG_KEYS: IntersectionLegKey[] = ['west', 'east', 'north', 'south'];
 
@@ -205,3 +205,166 @@ export function computeCorridorStationing(
 
   return result;
 }
+
+/**
+ * Links every connection in the connected component containing `sourceBlockId`
+ * and propagates `sourceBlockId`'s cross-section across the entire corridor chain.
+ */
+export function syncEntireCorridor(
+  blocks: RoadBlock[],
+  connections: Connection[],
+  sourceBlockId: string,
+): { blocks: RoadBlock[]; connections: Connection[] } {
+  // Find connected component of sourceBlockId
+  const comp = new Set<string>([sourceBlockId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const c of connections) {
+      if (comp.has(c.fromBlockId) && !comp.has(c.toBlockId)) {
+        comp.add(c.toBlockId);
+        changed = true;
+      } else if (comp.has(c.toBlockId) && !comp.has(c.fromBlockId)) {
+        comp.add(c.fromBlockId);
+        changed = true;
+      }
+    }
+  }
+
+  const nextConns = connections.map((c) =>
+    comp.has(c.fromBlockId) && comp.has(c.toBlockId)
+      ? { ...c, syncMode: 'linked' as const, customLengthFt: undefined }
+      : c,
+  );
+  const nextBlocks = propagateLinkedSync(blocks, nextConns, sourceBlockId);
+  return { blocks: nextBlocks, connections: nextConns };
+}
+
+export interface StationTickPoint {
+  blockId: string;
+  x: number;
+  y: number;
+  normalX: number;
+  normalY: number;
+  stationFt: number;
+  label: string;
+  kind: 'regular' | 'pc' | 'pt' | 'junction';
+}
+
+function rotateLocal(dx: number, dy: number, deg: number): { x: number; y: number } {
+  const rad = (deg * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  return { x: dx * c - dy * s, y: dx * s + dy * c };
+}
+
+/**
+ * Samples world-space centerline station ticks (regular interval ticks, curve PC/PT markers,
+ * and intersection junction stations) along all corridors in the network.
+ */
+export function buildCorridorStationTicks(
+  blocks: RoadBlock[],
+  connections: Connection[],
+  intervalFt = 50,
+): StationTickPoint[] {
+  const stationMap = computeCorridorStationing(blocks, connections);
+  const ticks: StationTickPoint[] = [];
+  const step = Math.max(25, intervalFt);
+
+  for (const block of blocks) {
+    const entry = stationMap.get(block.id);
+    if (!entry) continue;
+    const rot = block.rotation || 0;
+    const rotRad = (rot * Math.PI) / 180;
+    const startFt = entry.stationStartFt;
+    const endFt = entry.stationEndFt;
+    const spanFt = Math.max(1, endFt - startFt);
+
+    // Intersection / Roundabout / SPUI / CFI: emit junction station callout at center
+    if (
+      block.type === 'intersection_4way' ||
+      block.type === 'intersection_t' ||
+      block.type === 'roundabout' ||
+      block.type === 'spui' ||
+      block.type === 'cfi'
+    ) {
+      const midSta = startFt + spanFt / 2;
+      ticks.push({
+        blockId: block.id,
+        x: block.x,
+        y: block.y,
+        normalX: -Math.sin(rotRad),
+        normalY: Math.cos(rotRad),
+        stationFt: midSta,
+        label: `INT ${formatStation(midSta)}`,
+        kind: 'junction',
+      });
+      continue;
+    }
+
+    // Horizontal Curve: emit PC (start), PT (end), and intermediate arc ticks
+    if (block.type === 'curve') {
+      const c = getCurveExitLocal(block);
+      const halfSweep = c.sweepRad / 2;
+      const startAng = c.dir === 1 ? -Math.PI / 2 - halfSweep : Math.PI / 2 + halfSweep;
+      const endAng = c.dir === 1 ? -Math.PI / 2 + halfSweep : Math.PI / 2 - halfSweep;
+      const cy = c.dir * c.radius;
+
+      const emitArcPt = (t: number, sta: number, label: string, kind: StationTickPoint['kind']) => {
+        const ang = startAng + (endAng - startAng) * t;
+        const lx = c.radius * Math.cos(ang);
+        const ly = cy + c.radius * Math.sin(ang);
+        // Radial outward normal in local frame
+        const lnx = Math.cos(ang) * (c.dir === 1 ? -1 : 1);
+        const lny = Math.sin(ang) * (c.dir === 1 ? -1 : 1);
+        const wp = rotateLocal(lx, ly, rot);
+        const wn = rotateLocal(lnx, lny, rot);
+        ticks.push({
+          blockId: block.id,
+          x: block.x + wp.x,
+          y: block.y + wp.y,
+          normalX: wn.x,
+          normalY: wn.y,
+          stationFt: sta,
+          label,
+          kind,
+        });
+      };
+
+      emitArcPt(0, startFt, `PC ${formatStation(startFt)}`, 'pc');
+      emitArcPt(1, endFt, `PT ${formatStation(endFt)}`, 'pt');
+      const firstTick = Math.ceil(startFt / step) * step;
+      for (let sta = firstTick; sta < endFt - 5; sta += step) {
+        if (sta <= startFt + 5) continue;
+        emitArcPt((sta - startFt) / spanFt, sta, formatStation(sta).replace('STA ', ''), 'regular');
+      }
+      continue;
+    }
+
+    // Straight / Freeway / Rural / Ramp / Bridge blocks: sample along local X axis [-L/2, +L/2]
+    const halfLen = (block.length || 60) / 2;
+    const ux = Math.cos(rotRad);
+    const uy = Math.sin(rotRad);
+    const nx = -uy;
+    const ny = ux;
+
+    const firstTick = Math.ceil(startFt / step) * step;
+    for (let sta = firstTick; sta <= endFt + 0.01; sta += step) {
+      const t = (sta - startFt) / spanFt;
+      const lx = -halfLen + t * (block.length || 60);
+      ticks.push({
+        blockId: block.id,
+        x: block.x + ux * lx,
+        y: block.y + uy * lx,
+        normalX: nx,
+        normalY: ny,
+        stationFt: sta,
+        label: formatStation(sta).replace('STA ', ''),
+        kind: 'regular',
+      });
+    }
+  }
+
+  return ticks;
+}
+

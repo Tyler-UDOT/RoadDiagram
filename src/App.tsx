@@ -10,7 +10,7 @@ import { RightInspector } from './components/RightInspector';
 import { TopBar } from './components/TopBar';
 import { spawnExtensionFromPort } from './engine/corridorBuilder';
 import type { PortExtensionOptionId } from './engine/corridorBuilder';
-import { propagateLinkedSync } from './engine/corridorGraph';
+import { propagateLinkedSync, syncEntireCorridor } from './engine/corridorGraph';
 import { getBlockPorts } from './engine/ports';
 import { computeEffectiveSheetScale } from './engine/scaleEngine';
 import {
@@ -272,6 +272,58 @@ export function App() {
           ? `Extended ${portId} leg (linked flush)`
           : `Extended ${portId} leg (${spawned.connection.spec.summary})`,
       );
+    },
+    [project, commitProject, notify],
+  );
+
+  const handleSkewIntersection = useCallback(
+    (blockId: string, newSkewDeg: number, commit = false) => {
+      setProject((curr) => {
+        const updated = curr.blocks.map((b) =>
+          b.id === blockId ? { ...b, skewAngleDeg: newSkewDeg } : b,
+        );
+        const rec = reconcileConnections(updated, curr.connections);
+        if (commit) {
+          setHistoryPast((p) => [...p.slice(-29), curr]);
+          setHistoryFuture([]);
+        }
+        return { ...curr, blocks: rec.blocks, connections: rec.connections };
+      });
+    },
+    [],
+  );
+
+  const handleCurbRadiusIntersection = useCallback(
+    (blockId: string, newRadiusFt: number, commit = false) => {
+      setProject((curr) => {
+        const updated = curr.blocks.map((b) => {
+          if (b.id !== blockId || !b.legs) return b;
+          return {
+            ...b,
+            legs: {
+              west: { ...b.legs.west, curbRadiusFt: newRadiusFt },
+              east: { ...b.legs.east, curbRadiusFt: newRadiusFt },
+              north: { ...b.legs.north, curbRadiusFt: newRadiusFt },
+              south: { ...b.legs.south, curbRadiusFt: newRadiusFt },
+            },
+          };
+        });
+        if (commit) {
+          setHistoryPast((p) => [...p.slice(-29), curr]);
+          setHistoryFuture([]);
+        }
+        return { ...curr, blocks: updated };
+      });
+    },
+    [],
+  );
+
+  const handleSyncCorridor = useCallback(
+    (blockId: string) => {
+      const synced = syncEntireCorridor(project.blocks, project.connections, blockId);
+      const rec = reconcileConnections(synced.blocks, synced.connections);
+      commitProject({ ...project, blocks: rec.blocks, connections: rec.connections });
+      notify('Synced cross-section across entire corridor (0.0 ft flush)');
     },
     [project, commitProject, notify],
   );
@@ -938,6 +990,8 @@ export function App() {
           onMoveBlocks={handleMoveBlocks}
           onResizeBlock={handleResizeBlock}
           onResizeTurnPocket={handleResizeTurnPocket}
+          onSkewIntersection={handleSkewIntersection}
+          onCurbRadiusIntersection={handleCurbRadiusIntersection}
           onExtendPort={handleExtendPort}
           onMoveDriveway={handleMoveDriveway}
           onMoveWorkZone={handleMoveWorkZone}
@@ -980,6 +1034,7 @@ export function App() {
           onUpdateSheet={handleUpdateSheet}
           onChangeScaleMode={handleChangeScaleMode}
           onUpdateBlock={handleUpdateBlock}
+          onSyncCorridor={handleSyncCorridor}
           onSaveCustomBlock={handleSaveCustomBlock}
           onDeleteBlock={handleDeleteBlock}
           onUpdateConnection={handleUpdateConnection}

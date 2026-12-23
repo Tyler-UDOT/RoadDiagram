@@ -249,9 +249,19 @@ export interface RoadBlock {
   stationHasCanopy?: boolean;
   stationCrossoverMode?: 'bus_crossover' | 'trax_center';
 
-  // Phase 2 Groundwork: Corridor & Stationing metadata (optional, backward-compatible)
+  // Phase 2: Corridor, Stationing & Swept-Path metadata
   corridorId?: string;
+  corridorName?: string;
   stationStartFt?: number;
+  sweptPathCheck?: SweptPathConfig;
+}
+
+export type DesignVehicleId = 'none' | 'P' | 'BUS-40' | 'WB-67';
+
+export interface SweptPathConfig {
+  vehicle: DesignVehicleId;
+  leg: IntersectionLegKey;
+  movement: 'right' | 'left';
 }
 
 export type IntersectionLegKey = 'west' | 'east' | 'north' | 'south';
@@ -428,6 +438,7 @@ export interface SheetSettings {
   showRoadsideAssets: boolean;
   showSolutionOverlay: boolean;
   showDimensions: boolean;
+  showEngineeringQa?: boolean;
   layerVisibility?: Partial<Record<LayerKey, boolean>>;
 }
 

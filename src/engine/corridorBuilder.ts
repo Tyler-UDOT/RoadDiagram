@@ -13,6 +13,10 @@ import { analyzePortTransition } from './snapAndConnect';
 
 export type PortExtensionOptionId =
   | 'continue_street'
+  | 'exit_ramp'
+  | 'entrance_ramp'
+  | 'rural_passing_lane'
+  | 'runaway_truck_ramp'
   | 'curve_right'
   | 'curve_left'
   | 'next_intersection'
@@ -30,71 +34,144 @@ export interface PortExtensionOption {
   icon: string;
 }
 
-export const PORT_EXTENSION_OPTIONS: PortExtensionOption[] = [
-  {
+const ALL_OPTIONS: Record<PortExtensionOptionId, PortExtensionOption> = {
+  continue_street: {
     id: 'continue_street',
     label: 'Continue Road',
     shortLabel: 'Road',
-    description: 'Flush linked road matching this leg cross-section',
+    description: 'Flush linked segment matching this cross-section',
     icon: '🛣️',
   },
-  {
+  exit_ramp: {
+    id: 'exit_ramp',
+    label: 'Exit Ramp (Off-Ramp)',
+    shortLabel: 'Exit',
+    description: 'UDOT DM 10.2 tapered freeway off-ramp',
+    icon: '↗️',
+  },
+  entrance_ramp: {
+    id: 'entrance_ramp',
+    label: 'Entrance Ramp (On-Ramp)',
+    shortLabel: 'Entrance',
+    description: 'UDOT DM 10.4 tapered freeway on-ramp',
+    icon: '↘️',
+  },
+  rural_passing_lane: {
+    id: 'rural_passing_lane',
+    label: 'Rural Passing Lane',
+    shortLabel: 'Passing',
+    description: '2+1 rural passing/climbing lane section',
+    icon: '⏫',
+  },
+  runaway_truck_ramp: {
+    id: 'runaway_truck_ramp',
+    label: 'Runaway Truck Ramp',
+    shortLabel: 'Escape',
+    description: 'Arrester bed escape ramp for steep grades',
+    icon: '🚛',
+  },
+  curve_right: {
     id: 'curve_right',
     label: 'Curve Right (45°)',
     shortLabel: 'Curve R',
     description: 'Smooth horizontal curve turning right',
     icon: '↪️',
   },
-  {
+  curve_left: {
     id: 'curve_left',
     label: 'Curve Left (45°)',
     shortLabel: 'Curve L',
     description: 'Smooth horizontal curve turning left',
     icon: '↩️',
   },
-  {
+  next_intersection: {
     id: 'next_intersection',
     label: 'Next 4-Way Intersection',
     shortLabel: '4-Way',
-    description: 'Signalized intersection matched to this approach',
+    description: 'Signalized or rural crossroad matched to approach',
     icon: '➕',
   },
-  {
+  t_intersection: {
     id: 't_intersection',
     label: 'T-Intersection',
     shortLabel: 'T-Int',
     description: '3-leg T-intersection matched to this approach',
     icon: '┳',
   },
-  {
+  bus_station: {
     id: 'bus_station',
     label: 'Median BRT Station',
     shortLabel: 'BRT',
     description: 'Center-running bus/rail station platform',
     icon: '🚌',
   },
-  {
+  bridge_river: {
     id: 'bridge_river',
     label: 'Bridge / Crossing',
     shortLabel: 'Bridge',
     description: 'Bridge deck over river or roadway',
     icon: '🌉',
   },
-  {
+  trail_crossing: {
     id: 'trail_crossing',
     label: 'Trail / Midblock Crosswalk',
     shortLabel: 'Crosswalk',
     description: 'Midblock pedestrian/trail crossing with RRFB',
     icon: '🚶',
   },
-  {
+  lane_taper: {
     id: 'lane_taper',
     label: 'Lane Drop / Taper Segment',
     shortLabel: 'Taper',
     description: 'Independent segment with MUTCD taper transition',
     icon: '📐',
   },
-];
+};
+
+export const PORT_EXTENSION_OPTIONS: PortExtensionOption[] = Object.values(ALL_OPTIONS);
+
+/**
+ * Returns road-class-prioritized `+` extension options so Interstate, Rural Highway,
+ * and Urban Intersection designers immediately see the most relevant next blocks.
+ */
+export function getPortExtensionOptionsForBlock(block?: RoadBlock): PortExtensionOption[] {
+  const rc = block?.profile.roadClass ?? 'urban';
+  if (rc === 'freeway') {
+    return [
+      { ...ALL_OPTIONS.continue_street, label: 'Continue Interstate' },
+      ALL_OPTIONS.exit_ramp,
+      ALL_OPTIONS.entrance_ramp,
+      ALL_OPTIONS.curve_right,
+      ALL_OPTIONS.curve_left,
+      ALL_OPTIONS.bridge_river,
+      ALL_OPTIONS.lane_taper,
+    ];
+  }
+  if (rc === 'rural') {
+    return [
+      { ...ALL_OPTIONS.continue_street, label: 'Continue Rural Highway' },
+      ALL_OPTIONS.rural_passing_lane,
+      { ...ALL_OPTIONS.next_intersection, label: 'Rural Crossroad (4-Way)' },
+      ALL_OPTIONS.t_intersection,
+      ALL_OPTIONS.curve_right,
+      ALL_OPTIONS.curve_left,
+      ALL_OPTIONS.bridge_river,
+      ALL_OPTIONS.runaway_truck_ramp,
+      ALL_OPTIONS.lane_taper,
+    ];
+  }
+  return [
+    ALL_OPTIONS.continue_street,
+    ALL_OPTIONS.curve_right,
+    ALL_OPTIONS.curve_left,
+    ALL_OPTIONS.next_intersection,
+    ALL_OPTIONS.t_intersection,
+    ALL_OPTIONS.bus_station,
+    ALL_OPTIONS.bridge_river,
+    ALL_OPTIONS.trail_crossing,
+    ALL_OPTIONS.lane_taper,
+  ];
+}
 
 function normAngle(deg: number): number {
   let a = deg % 360;
@@ -126,6 +203,14 @@ export function spawnExtensionFromPort(
     if (sourceBlock.profile.roadClass === 'freeway') targetType = 'interstate';
     else if (sourceBlock.profile.roadClass === 'rural') targetType = 'rural_highway';
     else targetType = 'urban_street';
+  } else if (optionId === 'exit_ramp') {
+    targetType = 'exit_ramp';
+  } else if (optionId === 'entrance_ramp') {
+    targetType = 'entrance_ramp';
+  } else if (optionId === 'rural_passing_lane') {
+    targetType = 'rural_passing_lane';
+  } else if (optionId === 'runaway_truck_ramp') {
+    targetType = 'runaway_truck_ramp';
   } else if (optionId === 'curve_right' || optionId === 'curve_left') {
     targetType = 'curve';
   } else if (optionId === 'next_intersection') {

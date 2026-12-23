@@ -281,13 +281,24 @@ export function reconcileConnections(
       const pB = getPortById(targetBlock, conn.toPortId);
       if (!pA || !pB) continue;
 
-      // Keep main-line aligned with exact gap length (skip free-angle ramps if not aligned)
+      // Auto-align targetBlock bearing so pB.angleDeg stays 180° opposite pA.angleDeg
+      // (keeps connected N/S streets flush during live intersection skew or curve edits)
+      const desiredPortAngle = normAngle(pA.angleDeg + 180);
+      const rotDelta = ((desiredPortAngle - pB.angleDeg + 540) % 360) - 180;
+      if (Math.abs(rotDelta) > 0.05 && Math.abs(rotDelta) <= 65) {
+        targetBlock.rotation = normAngle((targetBlock.rotation || 0) + rotDelta);
+      }
+
+      const pBAligned = getPortById(targetBlock, conn.toPortId);
+      if (!pBAligned) continue;
+
+      // Keep main-line aligned with exact gap length
       const gap = conn.customLengthFt ?? conn.spec.recommendedLengthFt;
       const rad = (pA.angleDeg * Math.PI) / 180;
       const desiredX = pA.x + Math.cos(rad) * gap;
       const desiredY = pA.y + Math.sin(rad) * gap;
-      const dx = desiredX - pB.x;
-      const dy = desiredY - pB.y;
+      const dx = desiredX - pBAligned.x;
+      const dy = desiredY - pBAligned.y;
       if (Math.hypot(dx, dy) > 0.05) {
         targetBlock.x += dx;
         targetBlock.y += dy;
@@ -298,8 +309,18 @@ export function reconcileConnections(
     }
   }
 
-  // Re-check all connection specs after displacement (pure safety pass)
-  return { blocks: nextBlocks, connections: nextConns };
+  // Re-evaluate connection specs after any rotation/displacement
+  const finalConns = nextConns.map((conn) => {
+    const bA = blockMap.get(conn.fromBlockId);
+    const bB = blockMap.get(conn.toBlockId);
+    if (!bA || !bB) return conn;
+    const pA = getPortById(bA, conn.fromPortId);
+    const pB = getPortById(bB, conn.toPortId);
+    if (!pA || !pB) return conn;
+    return { ...conn, spec: analyzePortTransition(pA, pB, bA, bB) };
+  });
+
+  return { blocks: nextBlocks, connections: finalConns };
 }
 
 /**

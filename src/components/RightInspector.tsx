@@ -1,17 +1,21 @@
 import { Bookmark, Eye, Plus, RotateCw, SlidersHorizontal, Trash2, Unlink } from 'lucide-react';
+import { computeCorridorStationing } from '../engine/corridorGraph';
 import { computeEffectiveSheetScale } from '../engine/scaleEngine';
+import { computeIntersectionSweptPath, DESIGN_VEHICLES } from '../engine/sweptPath';
 import { nextId } from '../standards/presets';
 import { ENTRANCE_RAMP_CATALOG, EXIT_RAMP_CATALOG } from '../standards/udotMutcd';
 import type {
   BikeTreatment,
   Connection,
   CrosswalkStyle,
+  DesignVehicleId,
   DimensionCallout,
   DwsColor,
   EntranceRampType,
   ExitRampType,
   HovType,
   IntersectionLegConfig,
+  IntersectionLegKey,
   LayerKey,
   MedianType,
   RampType,
@@ -38,6 +42,7 @@ interface RightInspectorProps {
   onUpdateSheet: (patch: Partial<SheetSettings>) => void;
   onChangeScaleMode: (mode: ScaleMode) => void;
   onUpdateBlock: (id: string, updater: (b: RoadBlock) => RoadBlock) => void;
+  onSyncCorridor: (blockId: string) => void;
   onSaveCustomBlock: (id: string) => void;
   onDeleteBlock: (id: string) => void;
   onUpdateConnection: (id: string, patch: Partial<Connection>) => void;
@@ -114,6 +119,7 @@ export function RightInspector({
   onUpdateSheet,
   onChangeScaleMode,
   onUpdateBlock,
+  onSyncCorridor,
   onSaveCustomBlock,
   onDeleteBlock,
   onUpdateConnection,
@@ -467,6 +473,148 @@ export function RightInspector({
             </div>
             <Toggle label="Compression Break Marks (//)" checked={!!b.showBreakMarks} onChange={(v) => onUpdateBlock(b.id, (p) => ({ ...p, showBreakMarks: v }))} />
           </div>
+
+          {/* PHASE 2: CORRIDOR & STATIONING */}
+          {(() => {
+            const staMap = computeCorridorStationing(blocks, connections);
+            const sta = staMap.get(b.id);
+            const hasLinks = connections.some((c) => c.fromBlockId === b.id || c.toBlockId === b.id);
+            const isRoot = !connections.some((c) => c.toBlockId === b.id);
+            return (
+              <div className="insp-section">
+                <div className="insp-section-title">Corridor &amp; Stationing</div>
+                {sta && (
+                  <div className="insp-row">
+                    <span className="insp-label">Station Range</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, color: '#2563EB' }}>
+                      {sta.startLabel} → {sta.endLabel}
+                    </span>
+                  </div>
+                )}
+                {isRoot && (
+                  <div className="insp-row">
+                    <span className="insp-label">Start Station (ft)</span>
+                    <input
+                      type="number"
+                      className="insp-input mono"
+                      style={{ width: 78 }}
+                      min={0}
+                      max={50000}
+                      step={100}
+                      value={b.stationStartFt ?? 0}
+                      onChange={(e) =>
+                        onUpdateBlock(b.id, (p) => ({
+                          ...p,
+                          stationStartFt: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                    />
+                  </div>
+                )}
+                <div className="insp-row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className={`btn sm ${sheet.showEngineeringQa ? 'primary' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => onUpdateSheet({ showEngineeringQa: !sheet.showEngineeringQa })}
+                  >
+                    {sheet.showEngineeringQa ? '✓ QA Overlay On' : 'Engineering QA'}
+                  </button>
+                  {hasLinks && (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      style={{ flex: 1 }}
+                      onClick={() => onSyncCorridor(b.id)}
+                      title="Link and sync this block's cross-section across the entire connected corridor"
+                    >
+                      Sync Corridor
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* PHASE 2: AASHTO SWEPT-PATH TURNING CHECK (Intersections) */}
+          {(b.type === 'intersection_4way' || b.type === 'intersection_t') && (() => {
+            const sp = b.sweptPathCheck ?? { vehicle: 'none' as DesignVehicleId, leg: 'west' as IntersectionLegKey, movement: 'right' as const };
+            const activeResult =
+              sp.vehicle !== 'none'
+                ? computeIntersectionSweptPath(b, sp.vehicle, sp.leg, sp.movement)
+                : null;
+            const updateSp = (patch: Partial<typeof sp>) =>
+              onUpdateBlock(b.id, (p) => ({
+                ...p,
+                sweptPathCheck: { ...sp, ...patch },
+              }));
+            return (
+              <div className="insp-section">
+                <div className="insp-section-title">AASHTO Swept-Path Turning Check</div>
+                <div className="insp-row">
+                  <span className="insp-label">Design Vehicle</span>
+                  <div className="segmented">
+                    {(['none', 'P', 'BUS-40', 'WB-67'] as DesignVehicleId[]).map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        className={sp.vehicle === v ? 'active' : ''}
+                        onClick={() => updateSp({ vehicle: v })}
+                        title={v === 'none' ? 'Hide turning template' : DESIGN_VEHICLES[v].name}
+                      >
+                        {v === 'none' ? 'Off' : v}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {sp.vehicle !== 'none' && (
+                  <>
+                    <div className="insp-row">
+                      <span className="insp-label">Approach Leg</span>
+                      <div className="segmented">
+                        {(['west', 'east', 'north', 'south'] as IntersectionLegKey[]).map((lg) => (
+                          <button
+                            key={lg}
+                            type="button"
+                            className={sp.leg === lg ? 'active' : ''}
+                            onClick={() => updateSp({ leg: lg })}
+                          >
+                            {lg[0].toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="insp-row">
+                      <span className="insp-label">Turn Movement</span>
+                      <div className="segmented">
+                        <button
+                          type="button"
+                          className={sp.movement === 'right' ? 'active' : ''}
+                          onClick={() => updateSp({ movement: 'right' })}
+                        >
+                          Right Turn
+                        </button>
+                        <button
+                          type="button"
+                          className={sp.movement === 'left' ? 'active' : ''}
+                          onClick={() => updateSp({ movement: 'left' })}
+                        >
+                          Left Turn
+                        </button>
+                      </div>
+                    </div>
+                    {activeResult && (
+                      <div className={`callout ${activeResult.clearsCurb ? 'ok' : 'warn'}`} style={{ marginTop: 6 }}>
+                        <strong>{activeResult.clearsCurb ? '✓ Clears Curb Return' : '⚠ Curb Encroachment'}</strong>
+                        <br />
+                        {activeResult.summary}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
           {/* RIVER BRIDGE CONTROLS */}
           {b.type === 'bridge_river' && (
@@ -1101,6 +1249,7 @@ export function RightInspector({
           <Toggle label="Tabletop Real-Distance Callouts" checked={sheet.showRealDistanceCallouts} onChange={(v) => onUpdateSheet({ showRealDistanceCallouts: v })} />
           <Toggle label="Graphic Scale Bar" checked={sheet.showScaleBar} onChange={(v) => onUpdateSheet({ showScaleBar: v })} />
           <Toggle label="Station Ticks (0+00…)" checked={sheet.showStationTicks} onChange={(v) => onUpdateSheet({ showStationTicks: v })} />
+          <Toggle label="Engineering QA Overlay (DM 9.1)" checked={!!sheet.showEngineeringQa} onChange={(v) => onUpdateSheet({ showEngineeringQa: v })} />
           <Toggle label="Scenario Title Block" checked={sheet.showTitleBlock} onChange={(v) => onUpdateSheet({ showTitleBlock: v })} />
           <Toggle label="Work Zone Overlays" checked={sheet.showWorkZones} onChange={(v) => onUpdateSheet({ showWorkZones: v })} />
         </div>

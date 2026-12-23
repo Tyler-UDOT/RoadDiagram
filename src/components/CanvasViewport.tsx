@@ -1,6 +1,6 @@
 import { AlignCenter, Bookmark, Copy, Maximize2, Minus, Plus, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PORT_EXTENSION_OPTIONS } from '../engine/corridorBuilder';
+import { getPortExtensionOptionsForBlock } from '../engine/corridorBuilder';
 import type { PortExtensionOptionId } from '../engine/corridorBuilder';
 import { computeEffectiveSheetScale } from '../engine/scaleEngine';
 import { RoadMapSvg } from '../renderer/RoadMapSvg';
@@ -35,6 +35,8 @@ interface CanvasViewportProps {
   onMoveBlocks: (ids: string[], dx: number, dy: number, commit?: boolean) => void;
   onResizeBlock: (blockId: string, newLength: number, commit?: boolean) => void;
   onResizeTurnPocket: (blockId: string, legKey: IntersectionLegKey, newBayLengthFt: number, commit?: boolean) => void;
+  onSkewIntersection: (blockId: string, newSkewDeg: number, commit?: boolean) => void;
+  onCurbRadiusIntersection: (blockId: string, newRadiusFt: number, commit?: boolean) => void;
   onExtendPort: (blockId: string, portId: PortId, optionId: PortExtensionOptionId) => void;
   onMoveDriveway: (blockId: string, drivewayId: string, newOffsetRatio: number) => void;
   onMoveWorkZone: (wzId: string, x: number, y: number, commit?: boolean) => void;
@@ -77,6 +79,8 @@ export function CanvasViewport({
   onMoveBlocks,
   onResizeBlock,
   onResizeTurnPocket,
+  onSkewIntersection,
+  onCurbRadiusIntersection,
   onExtendPort,
   onMoveDriveway,
   onMoveWorkZone,
@@ -106,7 +110,7 @@ export function CanvasViewport({
   const sheetPxH = sheet.heightIn * BASE_PX_PER_INCH;
 
   const dragState = useRef<{
-    kind: 'pan' | 'blocks' | 'resize' | 'turn_pocket' | 'driveway' | 'workzone' | 'asset';
+    kind: 'pan' | 'blocks' | 'resize' | 'turn_pocket' | 'skew' | 'curb_radius' | 'driveway' | 'workzone' | 'asset';
     ids?: string[];
     id?: string;
     legKey?: IntersectionLegKey;
@@ -121,6 +125,8 @@ export function CanvasViewport({
     origY: number;
     origLength?: number;
     origBayLength?: number;
+    origSkewDeg?: number;
+    origCurbRadius?: number;
     origRatio?: number;
   } | null>(null);
 
@@ -298,6 +304,40 @@ export function CanvasViewport({
     };
   };
 
+  const handleIntersectionSkewMouseDown = (blockId: string, e: React.MouseEvent) => {
+    setPortMenu(null);
+    const blk = blocks.find((b) => b.id === blockId);
+    if (!blk) return;
+    dragState.current = {
+      kind: 'skew',
+      id: blockId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      lastClientX: e.clientX,
+      lastClientY: e.clientY,
+      origX: blk.x,
+      origY: blk.y,
+      origSkewDeg: blk.skewAngleDeg ?? 90,
+    };
+  };
+
+  const handleCurbRadiusMouseDown = (blockId: string, e: React.MouseEvent) => {
+    setPortMenu(null);
+    const blk = blocks.find((b) => b.id === blockId);
+    if (!blk) return;
+    dragState.current = {
+      kind: 'curb_radius',
+      id: blockId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      lastClientX: e.clientX,
+      lastClientY: e.clientY,
+      origX: blk.x,
+      origY: blk.y,
+      origCurbRadius: blk.legs?.west?.curbRadiusFt ?? 14,
+    };
+  };
+
   const handleDrivewayMouseDown = (blockId: string, drivewayId: string, e: React.MouseEvent) => {
     const blk = blocks.find((b) => b.id === blockId);
     const dw = blk?.driveways?.find((d) => d.id === drivewayId);
@@ -417,6 +457,20 @@ export function CanvasViewport({
           onResizeTurnPocket(ds.id!, ds.legKey!, nextBay, false);
           setLiveDragLabel({ x: ds.origX, y: ds.origY - 30, text: `Bay ${nextBay} ft` });
         };
+      } else if (ds.kind === 'skew' && ds.id && ds.origSkewDeg !== undefined) {
+        let nextSkew = Math.max(60, Math.min(120, Math.round(ds.origSkewDeg + dxPx * 0.35)));
+        if (Math.abs(nextSkew - 90) <= 2) nextSkew = 90; // magnetic snap to orthogonal 90°
+        pendingApply = () => {
+          onSkewIntersection(ds.id!, nextSkew, false);
+          setLiveDragLabel({ x: ds.origX, y: ds.origY - 34, text: `Skew ${nextSkew}°` });
+        };
+      } else if (ds.kind === 'curb_radius' && ds.id && ds.origCurbRadius !== undefined) {
+        const deltaFt = (-dxPx * worldPerPxX + dyPx * worldPerPxY) * 0.65;
+        const nextR = Math.max(10, Math.min(55, Math.round(ds.origCurbRadius + deltaFt)));
+        pendingApply = () => {
+          onCurbRadiusIntersection(ds.id!, nextR, false);
+          setLiveDragLabel({ x: ds.origX, y: ds.origY - 34, text: `R = ${nextR} ft` });
+        };
       } else if (ds.kind === 'driveway' && ds.id && ds.drivewayId && ds.origLength && ds.origRatio !== undefined) {
         const deltaFt = dxPx * worldPerPxX;
         const nextRatio = Math.max(0.14, Math.min(0.86, ds.origRatio + deltaFt / ds.origLength));
@@ -462,6 +516,14 @@ export function CanvasViewport({
             deltaWorldX * Math.cos(ds.legAngleRad) + deltaWorldY * Math.sin(ds.legAngleRad);
           const nextBay = Math.max(16, Math.min(120, Math.round((ds.origBayLength + proj) / 2) * 2));
           onResizeTurnPocket(ds.id, ds.legKey, nextBay, true);
+        } else if (ds.kind === 'skew' && ds.id && ds.origSkewDeg !== undefined) {
+          let nextSkew = Math.max(60, Math.min(120, Math.round(ds.origSkewDeg + dxPx * 0.35)));
+          if (Math.abs(nextSkew - 90) <= 2) nextSkew = 90;
+          onSkewIntersection(ds.id, nextSkew, true);
+        } else if (ds.kind === 'curb_radius' && ds.id && ds.origCurbRadius !== undefined) {
+          const deltaFt = (-dxPx * worldPerPxX + dyPx * worldPerPxY) * 0.65;
+          const nextR = Math.max(10, Math.min(55, Math.round(ds.origCurbRadius + deltaFt)));
+          onCurbRadiusIntersection(ds.id, nextR, true);
         } else if (ds.kind === 'workzone' && ds.id) {
           onMoveWorkZone(ds.id, ds.origX + dxPx * worldPerPxX, ds.origY + dyPx * worldPerPxY, true);
         } else if (ds.kind === 'asset' && ds.id) {
@@ -489,6 +551,8 @@ export function CanvasViewport({
     onMoveBlocks,
     onResizeBlock,
     onResizeTurnPocket,
+    onSkewIntersection,
+    onCurbRadiusIntersection,
     onMoveDriveway,
     onMoveWorkZone,
     onMoveAsset,
@@ -684,6 +748,8 @@ export function CanvasViewport({
               }}
               onBlockResizeMouseDown={handleBlockResizeMouseDown}
               onTurnPocketResizeMouseDown={handleTurnPocketResizeMouseDown}
+              onIntersectionSkewMouseDown={handleIntersectionSkewMouseDown}
+              onCurbRadiusMouseDown={handleCurbRadiusMouseDown}
               onPortAddClick={(blockId, portId, e) => {
                 setCtxMenu(null);
                 setPortMenu((curr) =>
@@ -826,7 +892,7 @@ export function CanvasViewport({
               Linked Flush
             </span>
           </div>
-          {PORT_EXTENSION_OPTIONS.map((opt) => (
+          {getPortExtensionOptionsForBlock(blocks.find((b) => b.id === portMenu.blockId)).map((opt) => (
             <button
               key={opt.id}
               type="button"
