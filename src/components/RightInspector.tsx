@@ -240,6 +240,35 @@ export function RightInspector({
             {selectedConn.spec.citation}
           </div>
           <div className="insp-section">
+            <div className="insp-section-title">Cross-Section Sync</div>
+            <div className="insp-row">
+              <span className="insp-label">Seam Mode</span>
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={selectedConn.syncMode === 'linked' ? 'active' : ''}
+                  onClick={() => onUpdateConnection(selectedConn.id, { syncMode: 'linked', customLengthFt: undefined })}
+                  title="Keep both connected blocks 0.0 ft flush when editing either side"
+                >
+                  Linked (Flush)
+                </button>
+                <button
+                  type="button"
+                  className={selectedConn.syncMode !== 'linked' ? 'active' : ''}
+                  onClick={() => onUpdateConnection(selectedConn.id, { syncMode: 'independent' })}
+                  title="Allow independent cross-sections with an automatic MUTCD taper"
+                >
+                  Independent
+                </button>
+              </div>
+            </div>
+            <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '4px 0 0', lineHeight: 1.4 }}>
+              {selectedConn.syncMode === 'linked'
+                ? 'Editing lanes, bike, bus, or median on either side keeps this joint 0.0 ft flush.'
+                : 'Independent mode lets you add/drop lanes or change medians with an automatic MUTCD taper.'}
+            </p>
+          </div>
+          <div className="insp-section">
             <div className="insp-section-title">Taper Geometry</div>
             <div className="insp-row">
               <span className="insp-label">Rendered Length (ft)</span>

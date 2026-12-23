@@ -760,6 +760,33 @@ function renderSideBands(
     }
   }
 
+  // Median Transit Separator Buffer (aligns with carved intersection left-turn bays on BRT/LRT corridors)
+  if (side.busBufferBand) {
+    const by = Math.min(side.busBufferBand.y0, side.busBufferBand.y1);
+    const bh = side.busBufferBand.width;
+    markingChildren.push(
+      <g key="bus-buf">
+        <rect
+          x={x0}
+          y={by}
+          width={len}
+          height={bh}
+          fill={palette.medianRaised}
+          stroke={palette.curbLine}
+          strokeWidth={0.22}
+        />
+        <line
+          x1={x0}
+          y1={side.busBufferBand.y1}
+          x2={x1}
+          y2={side.busBufferBand.y1}
+          stroke={palette.yellow}
+          strokeWidth={MUTCD_LINE.normal4in}
+        />
+      </g>,
+    );
+  }
+
   // Bike buffer hatching
   if (side.bikeBufferBand) {
     const b0 = side.bikeBufferBand.y0;

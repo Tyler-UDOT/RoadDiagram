@@ -1,12 +1,17 @@
 import { getEntranceRampMeta, getExitRampMeta } from '../standards/udotMutcd';
 import type {
   CrossSectionProfile,
-  IntersectionLegConfig,
   Port,
   PortId,
   RoadBlock,
 } from '../types/road';
-import { cloneProfile, computeCrossSectionLayout, makeSideSpec } from './crossSection';
+import {
+  buildEdgeContract,
+  cloneProfile,
+  computeCrossSectionLayout,
+  makeSideSpec,
+} from './crossSection';
+import { buildLegPortProfile, resolveIntersectionGeometry } from './intersectionGeometry';
 
 function rotatePoint(dx: number, dy: number, deg: number): { x: number; y: number } {
   const rad = (deg * Math.PI) / 180;
@@ -22,37 +27,6 @@ function normAngle(deg: number): number {
   let a = deg % 360;
   if (a < 0) a += 360;
   return a;
-}
-
-function profileFromLeg(base: CrossSectionProfile, leg: IntersectionLegConfig, hasLrtOnAxis = false): CrossSectionProfile {
-  const hasLrt = leg.lightRail || hasLrtOnAxis;
-  return {
-    ...base,
-    roadClass: 'urban',
-    medianType: hasLrt ? 'light_rail' : leg.medianType,
-    medianWidth: hasLrt ? Math.max(14, leg.medianWidth || 14) : leg.medianWidth,
-    lightRail: hasLrt,
-    top: makeSideSpec({
-      lanes: leg.lanesOut,
-      busLane: leg.busLane,
-      busRedPaint: leg.busRedPaint,
-      bikeLane: leg.bikeLane,
-      bikeGreenPaint: leg.bikeGreenPaint,
-      curbAndGutter: true,
-      sidewalkWidth: leg.sidewalkWidth,
-      multipurposeTrail: leg.multipurposeTrail,
-    }),
-    bottom: makeSideSpec({
-      lanes: leg.lanesIn,
-      busLane: leg.busLane,
-      busRedPaint: leg.busRedPaint,
-      bikeLane: leg.bikeLane,
-      bikeGreenPaint: leg.bikeGreenPaint,
-      curbAndGutter: true,
-      sidewalkWidth: leg.sidewalkWidth,
-      multipurposeTrail: leg.multipurposeTrail,
-    }),
-  };
 }
 
 export function getCurveExitLocal(block: RoadBlock): {
@@ -129,7 +103,8 @@ function getRampWestProfile(block: RoadBlock): CrossSectionProfile {
 }
 
 /**
- * Computes the world-space port coordinates and outward normals for any block.
+ * Computes the world-space port coordinates, outward normals, bottomNormalDeg,
+ * and canonical CrossSectionEdgeContract for any block.
  */
 export function getBlockPorts(block: RoadBlock): Port[] {
   const rot = block.rotation || 0;
@@ -142,57 +117,48 @@ export function getBlockPorts(block: RoadBlock): Port[] {
     localAngle: number,
     profile: CrossSectionProfile,
     role: Port['role'] = 'mainline',
+    localBottomNormal = 90,
   ): Port => {
     const p = rotatePoint(dx, dy, rot);
+    const angleDeg = normAngle(localAngle + rot);
+    const bottomNormalDeg = normAngle(localBottomNormal + rot);
     return {
       blockId: block.id,
       portId,
       x: block.x + p.x,
       y: block.y + p.y,
-      angleDeg: normAngle(localAngle + rot),
+      angleDeg,
+      bottomNormalDeg,
       profile,
+      edgeContract: buildEdgeContract(profile, bottomNormalDeg, angleDeg),
       role,
     };
   };
 
   if (block.type === 'intersection_4way' || block.type === 'intersection_t') {
-    const legs = block.legs;
-    const isT = block.type === 'intersection_t';
-    const branchSide = block.tBranchSide ?? 'south';
+    const geom = resolveIntersectionGeometry(block);
     const hw = halfLen;
-    const hh = halfLen;
+    const skew = geom.skewOffset;
 
-    const lrtAxis = block.lightRailAxis ?? 'ew';
-    const hasEwLrt = Boolean((block.profile.lightRail && lrtAxis === 'ew') || legs?.west?.lightRail || legs?.east?.lightRail);
-    const hasNsLrt = Boolean((block.profile.lightRail && lrtAxis === 'ns') || legs?.north?.lightRail || legs?.south?.lightRail);
+    const westProf = buildLegPortProfile(block, 'west', geom);
+    const eastProf = buildLegPortProfile(block, 'east', geom);
+    const northProf = buildLegPortProfile(block, 'north', geom);
+    const southProf = buildLegPortProfile(block, 'south', geom);
 
-    const westProf = legs?.west ? profileFromLeg(block.profile, legs.west, hasEwLrt) : cloneProfile(block.profile);
-    const eastProf = legs?.east ? profileFromLeg(block.profile, legs.east, hasEwLrt) : cloneProfile(block.profile);
-    const northProf = legs?.north ? profileFromLeg(block.profile, legs.north, hasNsLrt) : cloneProfile(block.profile);
-    const southProf = legs?.south ? profileFromLeg(block.profile, legs.south, hasNsLrt) : cloneProfile(block.profile);
-
-    // Note: in a local intersection frame:
-    // - West port faces left (180°): EB inbound = bottom, WB outbound = top.
-    // - East port faces right (0°): EB outbound = bottom, WB inbound = top.
-    // Swap west inbound/outbound to match global east/west travel lanes
-    if (legs?.west) {
-      westProf.bottom.lanes = legs.west.lanesIn;
-      westProf.top.lanes = legs.west.lanesOut;
-    }
-    if (legs?.east) {
-      eastProf.top.lanes = legs.east.lanesIn;
-      eastProf.bottom.lanes = legs.east.lanesOut;
-    }
+    // North leg sits at angle 90+skew (xOuter = -halfLen -> local point rotated by 90+skew)
+    const northPt = rotatePoint(-hw, 0, 90 + skew);
+    // South leg sits at angle 270+skew (xOuter = -halfLen -> local point rotated by 270+skew)
+    const southPt = rotatePoint(-hw, 0, 270 + skew);
 
     const ports: Port[] = [
-      addLocal('west', -hw, 0, 180, westProf, 'mainline'),
-      addLocal('east', hw, 0, 0, eastProf, 'mainline'),
+      addLocal('west', -hw, 0, 180, westProf, 'mainline', 90),
+      addLocal('east', hw, 0, 0, eastProf, 'mainline', 90),
     ];
-    if (!isT || branchSide === 'north') {
-      ports.push(addLocal('north', 0, -hh, 270, northProf, 'cross_street'));
+    if (geom.legs.north.enabled) {
+      ports.push(addLocal('north', northPt.x, northPt.y, 270 + skew, northProf, 'cross_street', 180 + skew));
     }
-    if (!isT || branchSide === 'south') {
-      ports.push(addLocal('south', 0, hh, 90, southProf, 'cross_street'));
+    if (geom.legs.south.enabled) {
+      ports.push(addLocal('south', southPt.x, southPt.y, 90 + skew, southProf, 'cross_street', 180 + skew));
     }
     return ports;
   }
@@ -202,12 +168,12 @@ export function getBlockPorts(block: RoadBlock): Port[] {
     const armHalf = Math.max((block.roundaboutDiameterFt ?? 62) / 2 + 24, halfLen);
     const prof = cloneProfile(block.profile);
     const ports: Port[] = [
-      addLocal('west', -armHalf, 0, 180, prof, 'mainline'),
-      addLocal('east', armHalf, 0, 0, prof, 'mainline'),
-      addLocal('south', 0, armHalf, 90, prof, 'cross_street'),
+      addLocal('west', -armHalf, 0, 180, prof, 'mainline', 90),
+      addLocal('east', armHalf, 0, 0, prof, 'mainline', 90),
+      addLocal('south', 0, armHalf, 90, prof, 'cross_street', 180),
     ];
     if (legs === 4) {
-      ports.push(addLocal('north', 0, -armHalf, 270, prof, 'cross_street'));
+      ports.push(addLocal('north', 0, -armHalf, 270, prof, 'cross_street', 180));
     }
     return ports;
   }
@@ -220,10 +186,10 @@ export function getBlockPorts(block: RoadBlock): Port[] {
     crossProf.medianType = 'raised';
     crossProf.medianWidth = 6;
     return [
-      addLocal('west', -halfLen, 0, 180, prof, 'mainline'),
-      addLocal('east', halfLen, 0, 0, prof, 'mainline'),
-      addLocal('north', 0, -halfLen * 0.72, 270, crossProf, 'cross_street'),
-      addLocal('south', 0, halfLen * 0.72, 90, crossProf, 'cross_street'),
+      addLocal('west', -halfLen, 0, 180, prof, 'mainline', 90),
+      addLocal('east', halfLen, 0, 0, prof, 'mainline', 90),
+      addLocal('north', 0, -halfLen * 0.72, 270, crossProf, 'cross_street', 180),
+      addLocal('south', 0, halfLen * 0.72, 90, crossProf, 'cross_street', 180),
     ];
   }
 
@@ -247,14 +213,14 @@ export function getBlockPorts(block: RoadBlock): Port[] {
       bottom: makeSideSpec({ lanes: rampLanes, shoulderWidth: 8, curbAndGutter: false, sidewalkWidth: 0 }),
     };
     const ports: Port[] = [
-      addLocal('west', -halfLen, 0, 180, westProf, 'mainline'),
-      addLocal('east', halfLen, 0, 0, eastProf, 'mainline'),
+      addLocal('west', -halfLen, 0, 180, westProf, 'mainline', 90),
+      addLocal('east', halfLen, 0, 0, eastProf, 'mainline', 90),
     ];
     if (side === 'bottom' || side === 'both') {
-      ports.push(addLocal('ramp', halfLen * 0.72, layout.asphaltBottom + 20, rampAngle, rampProfile, 'ramp'));
+      ports.push(addLocal('ramp', halfLen * 0.72, layout.asphaltBottom + 20, rampAngle, rampProfile, 'ramp', rampAngle + 90));
     }
     if (side === 'top' || side === 'both') {
-      ports.push(addLocal('ramp_top', -halfLen * 0.72, layout.asphaltTop - 20, 180 + rampAngle, rampProfile, 'ramp'));
+      ports.push(addLocal('ramp_top', -halfLen * 0.72, layout.asphaltTop - 20, 180 + rampAngle, rampProfile, 'ramp', 180 + rampAngle + 90));
     }
     return ports;
   }
@@ -280,14 +246,14 @@ export function getBlockPorts(block: RoadBlock): Port[] {
       bottom: makeSideSpec({ lanes: rampLanes, shoulderWidth: 8, curbAndGutter: false, sidewalkWidth: 0 }),
     };
     const ports: Port[] = [
-      addLocal('west', -halfLen, 0, 180, westProf, 'mainline'),
-      addLocal('east', halfLen, 0, 0, eastProf, 'mainline'),
+      addLocal('west', -halfLen, 0, 180, westProf, 'mainline', 90),
+      addLocal('east', halfLen, 0, 0, eastProf, 'mainline', 90),
     ];
     if (side === 'bottom' || side === 'both') {
-      ports.push(addLocal('ramp', -halfLen * 0.72, layout.asphaltBottom + 20, rampAngle, rampProfile, 'ramp'));
+      ports.push(addLocal('ramp', -halfLen * 0.72, layout.asphaltBottom + 20, rampAngle, rampProfile, 'ramp', rampAngle - 90));
     }
     if (side === 'top' || side === 'both') {
-      ports.push(addLocal('ramp_top', halfLen * 0.72, layout.asphaltTop - 20, -rampAngle + 180, rampProfile, 'ramp'));
+      ports.push(addLocal('ramp_top', halfLen * 0.72, layout.asphaltTop - 20, -rampAngle + 180, rampProfile, 'ramp', -rampAngle + 90));
     }
     return ports;
   }
@@ -298,8 +264,8 @@ export function getBlockPorts(block: RoadBlock): Port[] {
     const startAngleOut = normAngle(180 + (c.dir === 1 ? -c.angleDeg / 2 : c.angleDeg / 2));
     const endAngleOut = normAngle(c.dir === 1 ? c.angleDeg / 2 : -c.angleDeg / 2);
     return [
-      addLocal('west', c.startX, c.startY, startAngleOut, prof, 'mainline'),
-      addLocal('east', c.x, c.y, endAngleOut, prof, 'mainline'),
+      addLocal('west', c.startX, c.startY, startAngleOut, prof, 'mainline', startAngleOut - 90),
+      addLocal('east', c.x, c.y, endAngleOut, prof, 'mainline', endAngleOut + 90),
     ];
   }
 

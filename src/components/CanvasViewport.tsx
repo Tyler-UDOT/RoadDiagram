@@ -1,5 +1,7 @@
 import { AlignCenter, Bookmark, Copy, Maximize2, Minus, Plus, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PORT_EXTENSION_OPTIONS } from '../engine/corridorBuilder';
+import type { PortExtensionOptionId } from '../engine/corridorBuilder';
 import { computeEffectiveSheetScale } from '../engine/scaleEngine';
 import { RoadMapSvg } from '../renderer/RoadMapSvg';
 import type {
@@ -8,6 +10,8 @@ import type {
   DimensionCallout,
   EntranceRampType,
   ExitRampType,
+  IntersectionLegKey,
+  PortId,
   RoadBlock,
   RoadsideAsset,
   RoadsideAssetKind,
@@ -30,6 +34,8 @@ interface CanvasViewportProps {
   onSelect: (sel: SelectionState) => void;
   onMoveBlocks: (ids: string[], dx: number, dy: number, commit?: boolean) => void;
   onResizeBlock: (blockId: string, newLength: number, commit?: boolean) => void;
+  onResizeTurnPocket: (blockId: string, legKey: IntersectionLegKey, newBayLengthFt: number, commit?: boolean) => void;
+  onExtendPort: (blockId: string, portId: PortId, optionId: PortExtensionOptionId) => void;
   onMoveDriveway: (blockId: string, drivewayId: string, newOffsetRatio: number) => void;
   onMoveWorkZone: (wzId: string, x: number, y: number, commit?: boolean) => void;
   onMoveAsset: (assetId: string, x: number, y: number, commit?: boolean) => void;
@@ -70,6 +76,8 @@ export function CanvasViewport({
   onSelect,
   onMoveBlocks,
   onResizeBlock,
+  onResizeTurnPocket,
+  onExtendPort,
   onMoveDriveway,
   onMoveWorkZone,
   onMoveAsset,
@@ -90,15 +98,19 @@ export function CanvasViewport({
   const [isPanning, setIsPanning] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; blockId: string } | null>(null);
+  const [portMenu, setPortMenu] = useState<{ x: number; y: number; blockId: string; portId: PortId } | null>(null);
+  const [liveDragLabel, setLiveDragLabel] = useState<{ x: number; y: number; text: string } | null>(null);
 
   const eff = computeEffectiveSheetScale(sheet, blocks, workZones, assets, dimensions);
   const sheetPxW = sheet.widthIn * BASE_PX_PER_INCH;
   const sheetPxH = sheet.heightIn * BASE_PX_PER_INCH;
 
   const dragState = useRef<{
-    kind: 'pan' | 'blocks' | 'resize' | 'driveway' | 'workzone' | 'asset';
+    kind: 'pan' | 'blocks' | 'resize' | 'turn_pocket' | 'driveway' | 'workzone' | 'asset';
     ids?: string[];
     id?: string;
+    legKey?: IntersectionLegKey;
+    legAngleRad?: number;
     drivewayId?: string;
     edge?: 'west' | 'east';
     startClientX: number;
@@ -108,6 +120,7 @@ export function CanvasViewport({
     origX: number;
     origY: number;
     origLength?: number;
+    origBayLength?: number;
     origRatio?: number;
   } | null>(null);
 
@@ -173,6 +186,7 @@ export function CanvasViewport({
 
   const handleViewportMouseDown = (e: React.MouseEvent) => {
     setCtxMenu(null);
+    setPortMenu(null);
     if (e.button !== 0 && e.button !== 1) return;
     dragState.current = {
       kind: 'pan',
@@ -188,6 +202,7 @@ export function CanvasViewport({
 
   const handleBlockMouseDown = (blockId: string, e: React.MouseEvent) => {
     setCtxMenu(null);
+    setPortMenu(null);
     if (e.button !== 0) return;
     if (dimToolActive) {
       const w = clientToWorld(e.clientX, e.clientY);
@@ -231,6 +246,7 @@ export function CanvasViewport({
   };
 
   const handleBlockResizeMouseDown = (blockId: string, edge: 'west' | 'east', e: React.MouseEvent) => {
+    setPortMenu(null);
     const blk = blocks.find((b) => b.id === blockId);
     if (!blk) return;
     dragState.current = {
@@ -244,6 +260,41 @@ export function CanvasViewport({
       origX: blk.x,
       origY: blk.y,
       origLength: blk.length,
+    };
+  };
+
+  const handleTurnPocketResizeMouseDown = (
+    blockId: string,
+    legKey: IntersectionLegKey,
+    e: React.MouseEvent,
+  ) => {
+    setPortMenu(null);
+    const blk = blocks.find((b) => b.id === blockId);
+    const leg = blk?.legs?.[legKey];
+    if (!blk || !leg) return;
+    const skew = (blk.skewAngleDeg ?? 90) - 90;
+    const baseAng =
+      legKey === 'west'
+        ? 0
+        : legKey === 'east'
+          ? 180
+          : legKey === 'north'
+            ? 90 + skew
+            : 270 + skew;
+    // Outward direction along the leg (away from intersection center) is baseAng + 180 + blk.rotation
+    const outwardDeg = baseAng + 180 + (blk.rotation || 0);
+    dragState.current = {
+      kind: 'turn_pocket',
+      id: blockId,
+      legKey,
+      legAngleRad: (outwardDeg * Math.PI) / 180,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      lastClientX: e.clientX,
+      lastClientY: e.clientY,
+      origX: blk.x,
+      origY: blk.y,
+      origBayLength: leg.turnBayLengthFt ?? 36,
     };
   };
 
@@ -346,7 +397,26 @@ export function CanvasViewport({
       } else if (ds.kind === 'resize' && ds.id && ds.origLength) {
         const deltaFt = dxPx * worldPerPxX * (ds.edge === 'east' ? 2 : -2);
         const nextLen = Math.max(40, Math.min(320, Math.round((ds.origLength + deltaFt) / 2) * 2));
-        pendingApply = () => onResizeBlock(ds.id!, nextLen, false);
+        pendingApply = () => {
+          onResizeBlock(ds.id!, nextLen, false);
+          setLiveDragLabel({ x: ds.origX, y: ds.origY - 26, text: `L = ${nextLen} ft` });
+        };
+      } else if (
+        ds.kind === 'turn_pocket' &&
+        ds.id &&
+        ds.legKey &&
+        ds.origBayLength !== undefined &&
+        ds.legAngleRad !== undefined
+      ) {
+        const deltaWorldX = dxPx * worldPerPxX;
+        const deltaWorldY = dyPx * worldPerPxY;
+        const proj =
+          deltaWorldX * Math.cos(ds.legAngleRad) + deltaWorldY * Math.sin(ds.legAngleRad);
+        const nextBay = Math.max(16, Math.min(120, Math.round((ds.origBayLength + proj) / 2) * 2));
+        pendingApply = () => {
+          onResizeTurnPocket(ds.id!, ds.legKey!, nextBay, false);
+          setLiveDragLabel({ x: ds.origX, y: ds.origY - 30, text: `Bay ${nextBay} ft` });
+        };
       } else if (ds.kind === 'driveway' && ds.id && ds.drivewayId && ds.origLength && ds.origRatio !== undefined) {
         const deltaFt = dxPx * worldPerPxX;
         const nextRatio = Math.max(0.14, Math.min(0.86, ds.origRatio + deltaFt / ds.origLength));
@@ -379,6 +449,19 @@ export function CanvasViewport({
           const deltaFt = dxPx * worldPerPxX * (ds.edge === 'east' ? 2 : -2);
           const nextLen = Math.max(40, Math.min(320, Math.round((ds.origLength + deltaFt) / 2) * 2));
           onResizeBlock(ds.id, nextLen, true);
+        } else if (
+          ds.kind === 'turn_pocket' &&
+          ds.id &&
+          ds.legKey &&
+          ds.origBayLength !== undefined &&
+          ds.legAngleRad !== undefined
+        ) {
+          const deltaWorldX = dxPx * worldPerPxX;
+          const deltaWorldY = dyPx * worldPerPxY;
+          const proj =
+            deltaWorldX * Math.cos(ds.legAngleRad) + deltaWorldY * Math.sin(ds.legAngleRad);
+          const nextBay = Math.max(16, Math.min(120, Math.round((ds.origBayLength + proj) / 2) * 2));
+          onResizeTurnPocket(ds.id, ds.legKey, nextBay, true);
         } else if (ds.kind === 'workzone' && ds.id) {
           onMoveWorkZone(ds.id, ds.origX + dxPx * worldPerPxX, ds.origY + dyPx * worldPerPxY, true);
         } else if (ds.kind === 'asset' && ds.id) {
@@ -387,6 +470,7 @@ export function CanvasViewport({
       }
       dragState.current = null;
       setIsPanning(false);
+      setLiveDragLabel(null);
     };
 
     window.addEventListener('mousemove', onMove);
@@ -404,6 +488,7 @@ export function CanvasViewport({
     eff.viewBoxHeightFt,
     onMoveBlocks,
     onResizeBlock,
+    onResizeTurnPocket,
     onMoveDriveway,
     onMoveWorkZone,
     onMoveAsset,
@@ -588,13 +673,25 @@ export function CanvasViewport({
               selection={selection}
               pendingDimStart={pendingDimStart}
               forExport={false}
+              activePortMenu={portMenu ? { blockId: portMenu.blockId, portId: portMenu.portId } : null}
+              liveDragLabel={liveDragLabel}
               onSelect={onSelect}
               onBlockMouseDown={handleBlockMouseDown}
               onBlockContextMenu={(blockId, e) => {
                 onSelect({ type: 'block', id: blockId });
+                setPortMenu(null);
                 setCtxMenu({ x: e.clientX, y: e.clientY, blockId });
               }}
               onBlockResizeMouseDown={handleBlockResizeMouseDown}
+              onTurnPocketResizeMouseDown={handleTurnPocketResizeMouseDown}
+              onPortAddClick={(blockId, portId, e) => {
+                setCtxMenu(null);
+                setPortMenu((curr) =>
+                  curr && curr.blockId === blockId && curr.portId === portId
+                    ? null
+                    : { x: e.clientX, y: e.clientY, blockId, portId },
+                );
+              }}
               onDrivewayMouseDown={handleDrivewayMouseDown}
               onWorkZoneMouseDown={handleWorkZoneMouseDown}
               onAssetMouseDown={handleAssetMouseDown}
@@ -687,6 +784,77 @@ export function CanvasViewport({
           >
             <Trash2 size={13} /> Delete Block
           </button>
+        </div>
+      )}
+
+      {/* Floating "+" Port Extension Builder Popover */}
+      {portMenu && (
+        <div
+          role="menu"
+          aria-label={`Extend road from ${portMenu.portId} port`}
+          style={{
+            position: 'fixed',
+            top: Math.min(portMenu.y + 8, Math.max(12, window.innerHeight - 360)),
+            left: Math.min(portMenu.x + 8, Math.max(12, window.innerWidth - 260)),
+            background: 'var(--surface-elevated)',
+            border: '1px solid var(--border-default)',
+            borderRadius: 10,
+            boxShadow: 'var(--shadow-modal)',
+            padding: 6,
+            zIndex: 130,
+            display: 'flex',
+            flexDirection: 'column',
+            width: 244,
+            gap: 2,
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '4px 8px 6px',
+              borderBottom: '1px solid var(--border-subtle)',
+              marginBottom: 2,
+            }}
+          >
+            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Extend {portMenu.portId} Leg
+            </span>
+            <span style={{ fontSize: 10, fontWeight: 600, color: '#2563EB', background: 'rgba(37,99,235,0.1)', padding: '1px 6px', borderRadius: 99 }}>
+              Linked Flush
+            </span>
+          </div>
+          {PORT_EXTENSION_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className="btn sm"
+              style={{
+                justifyContent: 'flex-start',
+                border: 'none',
+                padding: '6px 8px',
+                height: 'auto',
+                textAlign: 'left',
+                gap: 8,
+              }}
+              onClick={() => {
+                onExtendPort(portMenu.blockId, portMenu.portId, opt.id);
+                setPortMenu(null);
+              }}
+            >
+              <span style={{ fontSize: 14, lineHeight: 1 }}>{opt.icon}</span>
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)' }}>
+                  {opt.label}
+                </span>
+                <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 400 }}>
+                  {opt.description}
+                </span>
+              </span>
+            </button>
+          ))}
         </div>
       )}
 

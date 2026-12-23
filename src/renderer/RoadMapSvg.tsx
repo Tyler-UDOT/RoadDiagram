@@ -8,7 +8,9 @@ import { UDOT_COLORS } from '../standards/udotMutcd';
 import type {
   Connection,
   DimensionCallout,
+  IntersectionLegKey,
   LayerKey,
+  PortId,
   RoadBlock,
   RoadsideAsset,
   SelectionState,
@@ -47,10 +49,14 @@ export interface RoadMapSvgProps {
   pendingDimStart?: { x: number; y: number } | null;
   forExport?: boolean;
   includeSolutionOnExport?: boolean;
+  activePortMenu?: { blockId: string; portId: PortId } | null;
+  liveDragLabel?: { x: number; y: number; text: string } | null;
   onSelect?: (sel: SelectionState) => void;
   onBlockMouseDown?: (blockId: string, e: ReactMouseEvent) => void;
   onBlockContextMenu?: (blockId: string, e: ReactMouseEvent) => void;
   onBlockResizeMouseDown?: (blockId: string, edge: 'west' | 'east', e: ReactMouseEvent) => void;
+  onTurnPocketResizeMouseDown?: (blockId: string, legKey: IntersectionLegKey, e: ReactMouseEvent) => void;
+  onPortAddClick?: (blockId: string, portId: PortId, e: ReactMouseEvent) => void;
   onDrivewayMouseDown?: (blockId: string, drivewayId: string, e: ReactMouseEvent) => void;
   onWorkZoneMouseDown?: (wzId: string, e: ReactMouseEvent) => void;
   onAssetMouseDown?: (assetId: string, e: ReactMouseEvent) => void;
@@ -69,10 +75,14 @@ function RoadMapSvgImpl({
   pendingDimStart = null,
   forExport = false,
   includeSolutionOnExport = false,
+  activePortMenu = null,
+  liveDragLabel = null,
   onSelect,
   onBlockMouseDown,
   onBlockContextMenu,
   onBlockResizeMouseDown,
+  onTurnPocketResizeMouseDown,
+  onPortAddClick,
   onDrivewayMouseDown,
   onWorkZoneMouseDown,
   onAssetMouseDown,
@@ -672,28 +682,156 @@ function RoadMapSvgImpl({
                         />
                       );
                     })}
+                  {/* Direct Turn-Pocket Storage Grips on Primary Selected Intersection */}
+                  {isPrimarySel &&
+                    onTurnPocketResizeMouseDown &&
+                    (block.type === 'intersection_4way' || block.type === 'intersection_t') &&
+                    (['west', 'east', 'north', 'south'] as IntersectionLegKey[]).map((legKey) => {
+                      const leg = block.legs?.[legKey];
+                      if (!leg || !leg.enabled) return null;
+                      if ((leg.leftTurnLanes || 0) <= 0 && (leg.rightTurnLanes || 0) <= 0) return null;
+                      const half = block.length / 2;
+                      const skew = (block.skewAngleDeg ?? 90) - 90;
+                      const baseAng =
+                        legKey === 'west'
+                          ? 0
+                          : legKey === 'east'
+                            ? 180
+                            : legKey === 'north'
+                              ? 90 + skew
+                              : 270 + skew;
+                      const storage = Math.min(Math.max(18, leg.turnBayLengthFt ?? 36), Math.max(20, half - 18));
+                      // Place amber diamond grip at upstream end of turn pocket storage
+                      const localX = -Math.min(half - 6, storage + 22);
+                      const localY = leg.rightTurnLanes > 0 ? 18 : 4;
+                      const s = 2.1 * uiScale;
+                      return (
+                        <g
+                          key={`tp-grip-${block.id}-${legKey}`}
+                          transform={`rotate(${baseAng}) translate(${localX} ${localY})`}
+                          style={{ cursor: 'ew-resize' }}
+                          onMouseDown={(e) => {
+                            e.stopPropagation();
+                            onTurnPocketResizeMouseDown(block.id, legKey, e);
+                          }}
+                        >
+                          <title>{`Drag to adjust ${legKey} turn-pocket storage length (${Math.round(leg.turnBayLengthFt ?? 36)} ft)`}</title>
+                          <polygon
+                            points={`0,${-s} ${s},0 0,${s} ${-s},0`}
+                            fill="#F59E0B"
+                            stroke="#FFFFFF"
+                            strokeWidth={0.45 * uiScale}
+                          />
+                        </g>
+                      );
+                    })}
                 </g>
 
-                {/* Open snap port dots */}
+                {/* Interactive "+" Port Extension Buttons on open ports */}
                 {ports.map((p) => {
                   const isConn = occupiedPorts.has(`${p.blockId}:${p.portId}`);
                   if (isConn) return null;
+                  const isMenuOpen =
+                    activePortMenu?.blockId === p.blockId && activePortMenu?.portId === p.portId;
+                  const rad = (p.angleDeg * Math.PI) / 180;
+                  const btnOffset = (isSel || isMenuOpen ? 5.2 : 3.2) * uiScale;
+                  const bx = p.x + Math.cos(rad) * btnOffset;
+                  const by = p.y + Math.sin(rad) * btnOffset;
+                  const r = (isSel || isMenuOpen ? 3.2 : 2.1) * uiScale;
+                  const plus = r * 0.52;
                   return (
-                    <circle
+                    <g
                       key={`pt-${p.blockId}-${p.portId}`}
-                      cx={p.x}
-                      cy={p.y}
-                      r={(isSel ? 1.85 : 1.1) * uiScale}
-                      fill={isSel ? '#D95F02' : 'rgba(217, 95, 2, 0.48)'}
-                      stroke="#FFFFFF"
-                      strokeWidth={0.35 * uiScale}
-                      pointerEvents="none"
-                    />
+                      className="port-add-btn"
+                      style={{ cursor: onPortAddClick ? 'pointer' : 'default' }}
+                      onMouseDown={(e) => {
+                        if (onPortAddClick) e.stopPropagation();
+                      }}
+                      onClick={(e) => {
+                        if (!onPortAddClick) return;
+                        e.stopPropagation();
+                        onPortAddClick(p.blockId, p.portId, e);
+                      }}
+                    >
+                      <title>{`Extend road from ${p.portId} port (+)`}</title>
+                      {/* Connector stem from port edge to + button */}
+                      <line
+                        x1={p.x}
+                        y1={p.y}
+                        x2={bx}
+                        y2={by}
+                        stroke={isMenuOpen ? '#1D4ED8' : isSel ? '#2563EB' : 'rgba(217, 95, 2, 0.55)'}
+                        strokeWidth={0.45 * uiScale}
+                        strokeDasharray={`${0.9 * uiScale} ${0.7 * uiScale}`}
+                      />
+                      {/* Anchor dot right on the port seam */}
+                      <circle
+                        cx={p.x}
+                        cy={p.y}
+                        r={0.85 * uiScale}
+                        fill={isMenuOpen || isSel ? '#2563EB' : '#D95F02'}
+                      />
+                      {/* Clickable + badge */}
+                      <circle
+                        cx={bx}
+                        cy={by}
+                        r={r}
+                        fill={isMenuOpen ? '#1D4ED8' : isSel ? '#2563EB' : 'rgba(37, 99, 235, 0.78)'}
+                        stroke="#FFFFFF"
+                        strokeWidth={0.5 * uiScale}
+                      />
+                      <line
+                        x1={bx - plus}
+                        y1={by}
+                        x2={bx + plus}
+                        y2={by}
+                        stroke="#FFFFFF"
+                        strokeWidth={0.62 * uiScale}
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1={bx}
+                        y1={by - plus}
+                        x2={bx}
+                        y2={by + plus}
+                        stroke="#FFFFFF"
+                        strokeWidth={0.62 * uiScale}
+                        strokeLinecap="round"
+                      />
+                    </g>
                   );
                 })}
               </g>
             );
           })}
+
+          {/* Live engineering readout pill while dragging length or turn-pocket grips */}
+          {liveDragLabel && (
+            <g transform={`translate(${liveDragLabel.x} ${liveDragLabel.y})`} pointerEvents="none">
+              <rect
+                x={-15 * uiScale}
+                y={-3.6 * uiScale}
+                width={30 * uiScale}
+                height={7.2 * uiScale}
+                rx={2 * uiScale}
+                fill="#0F172A"
+                stroke="#38BDF8"
+                strokeWidth={0.4 * uiScale}
+                opacity={0.94}
+              />
+              <text
+                x={0}
+                y={1.0 * uiScale}
+                textAnchor="middle"
+                fill="#FFFFFF"
+                fontSize={2.6 * uiScale}
+                fontWeight={700}
+                fontFamily="JetBrains Mono, monospace"
+              >
+                {liveDragLabel.text}
+              </text>
+            </g>
+          )}
         </g>
       )}
     </svg>

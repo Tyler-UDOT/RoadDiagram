@@ -92,6 +92,7 @@ export interface SideSpec {
   busLane: boolean;
   busRedPaint: boolean;
   busWidth?: number; // ft (default 11-12, UTA min 11)
+  busMedianBufferWidth?: number; // ft separator between median bus/LRT and through lanes (aligns with carved intersection left-turn bays)
   bikeLane: boolean;
   bikeGreenPaint: boolean;
   bikeWidth: number; // ft (4..7)
@@ -247,6 +248,45 @@ export interface RoadBlock {
   stationPlatformLengthFt?: number;
   stationHasCanopy?: boolean;
   stationCrossoverMode?: 'bus_crossover' | 'trax_center';
+
+  // Phase 2 Groundwork: Corridor & Stationing metadata (optional, backward-compatible)
+  corridorId?: string;
+  stationStartFt?: number;
+}
+
+export type IntersectionLegKey = 'west' | 'east' | 'north' | 'south';
+
+export interface EdgeBand {
+  offset0: number; // signed lateral ft in outward-port frame (negative = left, positive = right)
+  offset1: number;
+  width: number;
+  kind:
+    | 'median'
+    | 'hov'
+    | 'hov_buffer'
+    | 'bus'
+    | 'bus_buffer'
+    | 'left_turn'
+    | 'thru'
+    | 'right_turn'
+    | 'bike_buffer'
+    | 'bike'
+    | 'parking'
+    | 'shoulder'
+    | 'curb'
+    | 'park_strip'
+    | 'sidewalk'
+    | 'trail';
+  side: 'left' | 'right' | 'center';
+}
+
+export interface CrossSectionEdgeContract {
+  medianHalfWidth: number;
+  asphaltLeft: number; // negative
+  asphaltRight: number; // positive
+  outerLeft: number; // negative
+  outerRight: number; // positive
+  bands: EdgeBand[];
 }
 
 export interface Port {
@@ -255,7 +295,11 @@ export interface Port {
   x: number;
   y: number;
   angleDeg: number;
+  /** World-space angle (deg) toward which `profile.bottom` (+y) points. Used for twist-free transitions. */
+  bottomNormalDeg: number;
   profile: CrossSectionProfile;
+  /** Canonical outward-oriented lateral band contract (Phase 1 flush seams + Phase 2 dynamic junctions). */
+  edgeContract?: CrossSectionEdgeContract;
   role?: 'mainline' | 'ramp' | 'cross_street';
 }
 
@@ -279,6 +323,8 @@ export interface TransitionSpec {
   citation: string;
 }
 
+export type ConnectionSyncMode = 'linked' | 'independent';
+
 export interface Connection {
   id: string;
   fromBlockId: string;
@@ -289,6 +335,8 @@ export interface Connection {
   showMergeArrows: boolean;
   showBreakMarks: boolean;
   customLengthFt?: number;
+  /** When 'linked', editing cross-section on either connected end keeps both flush at 0.0 ft offset. */
+  syncMode?: ConnectionSyncMode;
   spec: TransitionSpec;
 }
 

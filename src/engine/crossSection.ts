@@ -1,5 +1,10 @@
 import { MUTCD_LINE } from '../standards/udotMutcd';
-import type { CrossSectionProfile, SideSpec } from '../types/road';
+import type {
+  CrossSectionEdgeContract,
+  CrossSectionProfile,
+  EdgeBand,
+  SideSpec,
+} from '../types/road';
 
 export interface LateralBand {
   y0: number; // closer to centerline (smaller magnitude)
@@ -12,6 +17,7 @@ export interface LateralBand {
     | 'left_turn'
     | 'right_turn'
     | 'bus'
+    | 'bus_buffer'
     | 'bike_buffer'
     | 'bike'
     | 'parking'
@@ -34,6 +40,7 @@ export interface SideLayout {
   hovBand?: LateralBand;
   hovBufferBand?: LateralBand;
   busBand?: LateralBand;
+  busBufferBand?: LateralBand;
   bikeBand?: LateralBand;
   bikeBufferBand?: LateralBand;
   parkingBand?: LateralBand;
@@ -99,6 +106,7 @@ function buildSide(spec: SideSpec, laneWidth: number, startAbs: number, sign: -1
 
   // Order from centerline outward (UDOT DM 4.7, DM 9.1, DM 10.5):
   // HOV (inside) -> Express 4' Buffer (DM 10.5) -> Median Busway (center-running BRT/bus lane)
+  // -> Bus/Transit Median Buffer (aligns with carved intersection left-turn bays)
   // -> Left turn -> Through lanes -> Right turn -> Bike buffer -> Bike (6' std) -> Parking -> Shoulder -> Curb -> Park strip -> Sidewalk -> Trail
   const hovBand = spec.hovLane ? pushBand('hov', laneWidth) : undefined;
   const hovBufferBand =
@@ -108,6 +116,10 @@ function buildSide(spec: SideSpec, laneWidth: number, startAbs: number, sign: -1
 
   // Dedicated bus lanes run in the center median (UTA BRT / center busway); curbside bus stops remain on the right curb
   const busBand = spec.busLane ? pushBand('bus', spec.busWidth ?? Math.max(11, laneWidth)) : undefined;
+  const busBufferBand =
+    (spec.busMedianBufferWidth ?? 0) > 0.05
+      ? pushBand('bus_buffer', spec.busMedianBufferWidth!)
+      : undefined;
 
   const travelLaneBands: LateralBand[] = [];
   for (let i = 0; i < Math.max(0, spec.leftTurnLanes); i++) {
@@ -149,6 +161,7 @@ function buildSide(spec: SideSpec, laneWidth: number, startAbs: number, sign: -1
     hovBand,
     hovBufferBand,
     busBand,
+    busBufferBand,
     bikeBand,
     bikeBufferBand,
     parkingBand,
@@ -236,3 +249,91 @@ export function cloneProfile(profile: CrossSectionProfile): CrossSectionProfile 
     bottom: { ...profile.bottom },
   };
 }
+
+/**
+ * Returns true if `bottomNormalDeg` aligns with `targetNormalDeg` (dot product >= 0),
+ * or false if they are opposite (~180° apart) meaning top/bottom must be swapped.
+ */
+export function isNormalAligned(bottomNormalDeg: number, targetNormalDeg: number): boolean {
+  const radA = (bottomNormalDeg * Math.PI) / 180;
+  const radB = (targetNormalDeg * Math.PI) / 180;
+  return Math.cos(radA) * Math.cos(radB) + Math.sin(radA) * Math.sin(radB) >= 0;
+}
+
+/**
+ * Projects a CrossSectionProfile whose `bottom` (+y) points along `bottomNormalDeg`
+ * into a target coordinate frame whose `+y` points along `targetNormalDeg`.
+ * Guarantees twist-free comparisons and transitions across any port/block rotation.
+ */
+export function alignProfileToNormal(
+  profile: CrossSectionProfile,
+  bottomNormalDeg: number,
+  targetNormalDeg: number,
+): CrossSectionProfile {
+  if (isNormalAligned(bottomNormalDeg, targetNormalDeg)) {
+    return profile;
+  }
+  return {
+    ...profile,
+    top: { ...profile.bottom },
+    bottom: { ...profile.top },
+  };
+}
+
+/**
+ * Computes the canonical outward-facing CrossSectionEdgeContract for a port.
+ * Looking outward along `outwardAngleDeg`:
+ *   - negative offsets = left side
+ *   - positive offsets = right side (outwardAngleDeg + 90°)
+ */
+export function buildEdgeContract(
+  profile: CrossSectionProfile,
+  bottomNormalDeg: number,
+  outwardAngleDeg: number,
+): CrossSectionEdgeContract {
+  const rightNormalDeg = outwardAngleDeg + 90;
+  const oriented = alignProfileToNormal(profile, bottomNormalDeg, rightNormalDeg);
+  const layout = computeCrossSectionLayout(oriented);
+  const bands: EdgeBand[] = [];
+
+  if (layout.medianHalfWidth > 0.01) {
+    bands.push({
+      offset0: -layout.medianHalfWidth,
+      offset1: layout.medianHalfWidth,
+      width: layout.medianHalfWidth * 2,
+      kind: 'median',
+      side: 'center',
+    });
+  }
+
+  for (const b of layout.top.bands) {
+    bands.push({
+      offset0: Math.min(b.y0, b.y1),
+      offset1: Math.max(b.y0, b.y1),
+      width: b.width,
+      kind: b.kind,
+      side: 'left',
+    });
+  }
+  for (const b of layout.bottom.bands) {
+    bands.push({
+      offset0: Math.min(b.y0, b.y1),
+      offset1: Math.max(b.y0, b.y1),
+      width: b.width,
+      kind: b.kind,
+      side: 'right',
+    });
+  }
+
+  bands.sort((a, b) => a.offset0 - b.offset0);
+
+  return {
+    medianHalfWidth: layout.medianHalfWidth,
+    asphaltLeft: layout.asphaltTop,
+    asphaltRight: layout.asphaltBottom,
+    outerLeft: layout.outerTop,
+    outerRight: layout.outerBottom,
+    bands,
+  };
+}
+

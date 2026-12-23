@@ -1,4 +1,4 @@
-import { computeCrossSectionLayout } from '../engine/crossSection';
+import { alignProfileToNormal, computeCrossSectionLayout } from '../engine/crossSection';
 import { getPortById } from '../engine/ports';
 import { MUTCD_LINE } from '../standards/udotMutcd';
 import type { Connection, RoadBlock } from '../types/road';
@@ -42,8 +42,12 @@ export function renderTransition(
   const dist = Math.hypot(pB.x - pA.x, pB.y - pA.y);
   if (dist < 0.8 && conn.spec.kind === 'flush') return;
 
-  const layA = computeCrossSectionLayout(pA.profile);
-  const layB = computeCrossSectionLayout(pB.profile);
+  const targetRightNormal = pA.angleDeg + 90;
+  const profA = alignProfileToNormal(pA.profile, pA.bottomNormalDeg, targetRightNormal);
+  const profB = alignProfileToNormal(pB.profile, pB.bottomNormalDeg, targetRightNormal);
+
+  const layA = computeCrossSectionLayout(profA);
+  const layB = computeCrossSectionLayout(profB);
   const vA = toLocalVec(pA.angleDeg);
   const vB = toLocalVec(pB.angleDeg + 180); // align normal in same direction as pA -> pB
   const k = `tr-${conn.id}`;
@@ -128,7 +132,7 @@ export function renderTransition(
   );
 
   // 3. Colored bike / bus transitions (both sides)
-  if (layA.bottom.bikeBand && layB.bottom.bikeBand && pA.profile.bottom.bikeGreenPaint) {
+  if (layA.bottom.bikeBand && layB.bottom.bikeBand && profA.bottom.bikeGreenPaint) {
     buckets.colored.push(
       <polygon
         key={`${k}-bkb`}
@@ -138,7 +142,7 @@ export function renderTransition(
       />,
     );
   }
-  if (layA.top.bikeBand && layB.top.bikeBand && pA.profile.top.bikeGreenPaint) {
+  if (layA.top.bikeBand && layB.top.bikeBand && profA.top.bikeGreenPaint) {
     buckets.colored.push(
       <polygon
         key={`${k}-bkt`}
@@ -148,7 +152,7 @@ export function renderTransition(
       />,
     );
   }
-  if (layA.bottom.busBand && layB.bottom.busBand && pA.profile.bottom.busRedPaint) {
+  if (layA.bottom.busBand && layB.bottom.busBand && profA.bottom.busRedPaint) {
     buckets.colored.push(
       <polygon
         key={`${k}-bsb`}
@@ -158,7 +162,7 @@ export function renderTransition(
       />,
     );
   }
-  if (layA.top.busBand && layB.top.busBand && pA.profile.top.busRedPaint) {
+  if (layA.top.busBand && layB.top.busBand && profA.top.busRedPaint) {
     buckets.colored.push(
       <polygon
         key={`${k}-bst`}
@@ -205,7 +209,7 @@ export function renderTransition(
   }
 
   // Shoulder rumble strips across transition when both ends use milled rumble strips
-  if (layA.top.shoulderBand && layB.top.shoulderBand && pA.profile.top.rumbleStrips && pB.profile.top.rumbleStrips) {
+  if (layA.top.shoulderBand && layB.top.shoulderBand && profA.top.rumbleStrips && profB.top.rumbleStrips) {
     const rSteps = Math.floor(dist / 1.8);
     for (let i = 1; i < rSteps; i++) {
       const t = i / rSteps;
@@ -228,8 +232,8 @@ export function renderTransition(
   if (
     layA.bottom.shoulderBand &&
     layB.bottom.shoulderBand &&
-    pA.profile.bottom.rumbleStrips &&
-    pB.profile.bottom.rumbleStrips
+    profA.bottom.rumbleStrips &&
+    profB.bottom.rumbleStrips
   ) {
     const rSteps = Math.floor(dist / 1.8);
     for (let i = 1; i < rSteps; i++) {
@@ -262,7 +266,7 @@ export function renderTransition(
   // Continuing HOV / UDOT Express Lane (DM 10.5 4 ft buffer w/ 10" lines) across transitions
   const lw10 = MUTCD_LINE.express10in;
   if (layA.top.hovBand && layB.top.hovBand) {
-    const isDot = pA.profile.top.hovType === 'express_dotted_access' || pB.profile.top.hovType === 'express_dotted_access';
+    const isDot = profA.top.hovType === 'express_dotted_access' || profB.top.hovType === 'express_dotted_access';
     const bA = layA.top.hovBufferBand;
     const bB = layB.top.hovBufferBand;
     if (bA && bB) {
@@ -279,7 +283,7 @@ export function renderTransition(
     }
   }
   if (layA.bottom.hovBand && layB.bottom.hovBand) {
-    const isDot = pA.profile.bottom.hovType === 'express_dotted_access' || pB.profile.bottom.hovType === 'express_dotted_access';
+    const isDot = profA.bottom.hovType === 'express_dotted_access' || profB.bottom.hovType === 'express_dotted_access';
     const bA = layA.bottom.hovBufferBand;
     const bB = layB.bottom.hovBufferBand;
     if (bA && bB) {

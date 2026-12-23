@@ -8,6 +8,9 @@ import { GettingStartedModal } from './components/GettingStartedModal';
 import { LeftPalette } from './components/LeftPalette';
 import { RightInspector } from './components/RightInspector';
 import { TopBar } from './components/TopBar';
+import { spawnExtensionFromPort } from './engine/corridorBuilder';
+import type { PortExtensionOptionId } from './engine/corridorBuilder';
+import { propagateLinkedSync } from './engine/corridorGraph';
 import { getBlockPorts } from './engine/ports';
 import { computeEffectiveSheetScale } from './engine/scaleEngine';
 import {
@@ -50,6 +53,8 @@ import type {
   DimensionCallout,
   EntranceRampType,
   ExitRampType,
+  IntersectionLegKey,
+  PortId,
   ProjectState,
   RoadBlock,
   RoadsideAsset,
@@ -199,7 +204,8 @@ export function App() {
   const handleUpdateBlock = useCallback(
     (id: string, updater: (b: RoadBlock) => RoadBlock) => {
       const updatedBlocks = project.blocks.map((b) => (b.id === id ? updater(b) : b));
-      const reconciled = reconcileConnections(updatedBlocks, project.connections);
+      const syncedBlocks = propagateLinkedSync(updatedBlocks, project.connections, id);
+      const reconciled = reconcileConnections(syncedBlocks, project.connections);
       commitProject({
         ...project,
         blocks: reconciled.blocks,
@@ -222,6 +228,52 @@ export function App() {
       });
     },
     [],
+  );
+
+  const handleResizeTurnPocket = useCallback(
+    (blockId: string, legKey: IntersectionLegKey, newBayLengthFt: number, commit = false) => {
+      setProject((curr) => {
+        const updated = curr.blocks.map((b) => {
+          if (b.id !== blockId || !b.legs?.[legKey]) return b;
+          return {
+            ...b,
+            legs: {
+              ...b.legs,
+              [legKey]: {
+                ...b.legs[legKey],
+                turnBayLengthFt: newBayLengthFt,
+              },
+            },
+          };
+        });
+        if (commit) {
+          setHistoryPast((p) => [...p.slice(-29), curr]);
+          setHistoryFuture([]);
+        }
+        return { ...curr, blocks: updated };
+      });
+    },
+    [],
+  );
+
+  const handleExtendPort = useCallback(
+    (blockId: string, portId: PortId, optionId: PortExtensionOptionId) => {
+      const srcBlock = project.blocks.find((b) => b.id === blockId);
+      if (!srcBlock) return;
+      const spawned = spawnExtensionFromPort(srcBlock, portId, optionId);
+      if (!spawned) return;
+      const nextBlocks = [...project.blocks, spawned.block];
+      const nextConns = [...project.connections, spawned.connection];
+      const rec = reconcileConnections(nextBlocks, nextConns);
+      commitProject({ ...project, blocks: rec.blocks, connections: rec.connections });
+      setSelection({ type: 'block', id: spawned.block.id });
+      notify(
+        spawned.connection.syncMode === 'linked'
+          ? `Extended ${portId} leg (linked flush)`
+          : `Extended ${portId} leg (${spawned.connection.spec.summary})`,
+      );
+    },
+    [project, commitProject, notify],
   );
 
   const handleMoveDriveway = useCallback((blockId: string, drivewayId: string, newOffsetRatio: number) => {
@@ -570,7 +622,12 @@ export function App() {
   const handleUpdateConnection = useCallback(
     (id: string, patch: Partial<Connection>) => {
       const nextConns = project.connections.map((c) => (c.id === id ? { ...c, ...patch } : c));
-      const rec = reconcileConnections(project.blocks, nextConns);
+      const targetConn = nextConns.find((c) => c.id === id);
+      const syncedBlocks =
+        patch.syncMode === 'linked' && targetConn
+          ? propagateLinkedSync(project.blocks, nextConns, targetConn.fromBlockId)
+          : project.blocks;
+      const rec = reconcileConnections(syncedBlocks, nextConns);
       commitProject({ ...project, blocks: rec.blocks, connections: rec.connections });
     },
     [project, commitProject],
@@ -880,6 +937,8 @@ export function App() {
           onSelect={setSelection}
           onMoveBlocks={handleMoveBlocks}
           onResizeBlock={handleResizeBlock}
+          onResizeTurnPocket={handleResizeTurnPocket}
+          onExtendPort={handleExtendPort}
           onMoveDriveway={handleMoveDriveway}
           onMoveWorkZone={handleMoveWorkZone}
           onMoveAsset={handleMoveAsset}

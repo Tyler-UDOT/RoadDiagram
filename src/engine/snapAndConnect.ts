@@ -6,6 +6,7 @@ import type {
   TransitionKind,
   TransitionSpec,
 } from '../types/road';
+import { alignProfileToNormal, getEffectiveMedianWidth } from './crossSection';
 import { getBlockPorts, getPortById } from './ports';
 
 function normAngle(deg: number): number {
@@ -20,7 +21,8 @@ function areAnglesOpposite(aDeg: number, bDeg: number, tolDeg = 22): boolean {
 }
 
 /**
- * Compares two opposing ports (portA → portB) and derives an automatic MUTCD transition spec.
+ * Compares two opposing ports (portA → portB) in a shared world-consistent normal frame
+ * and derives an automatic MUTCD transition spec.
  */
 export function analyzePortTransition(
   portA: Port,
@@ -28,13 +30,19 @@ export function analyzePortTransition(
   blockA?: RoadBlock,
   blockB?: RoadBlock,
 ): TransitionSpec {
-  const pA = portA.profile;
-  const pB = portB.profile;
+  const targetRightNormal = portA.angleDeg + 90;
+  const pA = alignProfileToNormal(portA.profile, portA.bottomNormalDeg, targetRightNormal);
+  const pB = alignProfileToNormal(portB.profile, portB.bottomNormalDeg, targetRightNormal);
 
   const topDelta = pB.top.lanes - pA.top.lanes;
   const bottomDelta = pB.bottom.lanes - pA.bottom.lanes;
+  const medWA = getEffectiveMedianWidth(pA);
+  const medWB = getEffectiveMedianWidth(pB);
   const medianChange =
-    pA.medianType !== pB.medianType || Math.abs((pA.medianWidth || 0) - (pB.medianWidth || 0)) > 1.5;
+    Math.abs(medWA - medWB) > 0.75 ||
+    Math.abs((pA.top.busMedianBufferWidth || 0) - (pB.top.busMedianBufferWidth || 0)) > 0.75 ||
+    Math.abs((pA.bottom.busMedianBufferWidth || 0) - (pB.bottom.busMedianBufferWidth || 0)) > 0.75 ||
+    (pA.medianType !== pB.medianType && Math.max(medWA, medWB) > 0.5);
   const curbShoulderChange =
     pA.top.curbAndGutter !== pB.top.curbAndGutter ||
     pA.bottom.curbAndGutter !== pB.bottom.curbAndGutter ||
