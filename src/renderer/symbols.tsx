@@ -324,8 +324,75 @@ export function CurbRamp({
 }
 
 /**
- * High-visibility UDOT Continental (default), Parallel, Ladder, or Utah School Crosswalk.
- * Drawn centered at (x, y), bars span width along X (road crossing), crosswalk depth along Y.
+ * Clips a 45° diagonal parallelogram strip (shifted by offset `c` along X from y = -hh..+hh)
+ * against the crosswalk interior rectangle `[-hs, hs] × [-hh, hh]` without needing SVG clipPath IDs.
+ */
+function clipDiagonalStripe(
+  c0: number,
+  c1: number,
+  hs: number,
+  hh: number,
+): string | null {
+  // Strip is bounded by lines: x - y = c0 and x - y = c1 (45° slope)
+  // Compute polygon by intersecting with x in [-hs, hs] and y in [-hh, hh]
+  let poly: Array<[number, number]> = [
+    [c0 - hh, -hh],
+    [c1 - hh, -hh],
+    [c1 + hh, hh],
+    [c0 + hh, hh],
+  ];
+  const clipHalfPlane = (
+    pts: Array<[number, number]>,
+    inside: (p: [number, number]) => boolean,
+    intersect: (a: [number, number], b: [number, number]) => [number, number],
+  ): Array<[number, number]> => {
+    const out: Array<[number, number]> = [];
+    for (let i = 0; i < pts.length; i++) {
+      const curr = pts[i];
+      const prev = pts[(i + pts.length - 1) % pts.length];
+      const currIn = inside(curr);
+      const prevIn = inside(prev);
+      if (currIn) {
+        if (!prevIn) out.push(intersect(prev, curr));
+        out.push(curr);
+      } else if (prevIn) {
+        out.push(intersect(prev, curr));
+      }
+    }
+    return out;
+  };
+  poly = clipHalfPlane(
+    poly,
+    ([px]) => px >= -hs,
+    ([x1, y1], [x2, y2]) => {
+      const t = (-hs - x1) / (x2 - x1 || 1e-6);
+      return [-hs, y1 + t * (y2 - y1)];
+    },
+  );
+  poly = clipHalfPlane(
+    poly,
+    ([px]) => px <= hs,
+    ([x1, y1], [x2, y2]) => {
+      const t = (hs - x1) / (x2 - x1 || 1e-6);
+      return [hs, y1 + t * (y2 - y1)];
+    },
+  );
+  if (poly.length < 3) return null;
+  return poly.map(([px, py]) => `${px.toFixed(2)},${py.toFixed(2)}`).join(' ');
+}
+
+/**
+ * FHWA MUTCD 11th Ed. / UDOT DM 9.3 / NACTO Crosswalk Renderer (9 Crossing Types):
+ *  - continental: High-visibility 24" longitudinal bars (no transverse lines — true MUTCD Fig. 3C-1)
+ *  - ladder: UDOT DM 9.3 Special Emphasis (24" longitudinal bars framed by 12" transverse borders)
+ *  - parallel: Standard two 12" parallel transverse lines
+ *  - zebra: 45° diagonal zebra bars framed by 12" transverse borders
+ *  - bar_pairs: MUTCD 11th Ed. paired high-visibility longitudinal bars
+ *  - utah_school: Utah MUTCD Part 7 fluorescent yellow-green school crossing
+ *  - raised_table: Raised crosswalk / speed table with approach ramp chevrons + continental bars
+ *  - brick_aesthetic: Stamped brick / paver crosswalk framed by 12" solid white borders (MUTCD Sec. 3C.03)
+ *  - bike_crossbike: Pedestrian continental crosswalk + green dashed bicycle crossbike lane (NACTO)
+ * Drawn centered at (x, y), bars span curb-to-curb along X (`spanLength`), crosswalk width along Y (`width`).
  */
 export function Crosswalk({
   x,
@@ -352,51 +419,294 @@ export function Crosswalk({
   const count = Math.max(2, Math.floor((spanLength - 1.5) / step));
   const totalUsed = (count - 1) * step + barW;
   const start = -totalUsed / 2;
-
-  const isSchool = style === 'utah_school';
-  const mainColor = isSchool ? '#E5F500' : color;
-  const borderW = MUTCD_LINE.crosswalkBorder12in; // 12" transverse lines per UDOT DM 9.3
+  const borderW = MUTCD_LINE.crosswalkBorder12in; // 12" transverse lines per UDOT DM 9.3 / MUTCD 3C.03
+  const innerH = Math.max(1, width - borderW);
+  const innerHalf = innerH / 2;
 
   return (
     <g transform={`translate(${x} ${y}) rotate(${angle})`}>
-      {/* UDOT DM 9.3: 12" transverse border lines frame Standard (parallel) & Special Emphasis (continental/ladder) crosswalks */}
-      {(style === 'parallel' || style === 'continental' || style === 'ladder' || isSchool) && (
+      {/* 1. Standard Parallel Transverse Lines */}
+      {style === 'parallel' && (
         <>
           <line x1={-hs} y1={-hw} x2={hs} y2={-hw} stroke={color} strokeWidth={borderW} />
           <line x1={-hs} y1={hw} x2={hs} y2={hw} stroke={color} strokeWidth={borderW} />
         </>
       )}
-      {(style === 'continental' || style === 'ladder' || isSchool) &&
+
+      {/* 2. True MUTCD Continental (24" longitudinal bars, NO transverse border lines) */}
+      {style === 'continental' &&
         Array.from({ length: count }).map((_, i) => (
           <rect
             key={i}
             x={start + i * step}
-            y={-hw + borderW * 0.5}
+            y={-hw}
             width={barW}
-            height={Math.max(1, width - borderW)}
-            fill={isSchool ? '#FFFFFF' : mainColor}
+            height={width}
+            fill={color}
           />
         ))}
-      {isSchool && (
+
+      {/* 3. Ladder / UDOT DM 9.3 Special Emphasis (12" transverse borders + 24" longitudinal bars) */}
+      {style === 'ladder' && (
         <>
-          <line
-            x1={-hs}
-            y1={-hw - 0.55}
-            x2={hs}
-            y2={-hw - 0.55}
-            stroke="#C7E600"
-            strokeWidth={0.35}
-          />
-          <line
-            x1={-hs}
-            y1={hw + 0.55}
-            x2={hs}
-            y2={hw + 0.55}
-            stroke="#C7E600"
-            strokeWidth={0.35}
-          />
+          <line x1={-hs} y1={-hw} x2={hs} y2={-hw} stroke={color} strokeWidth={borderW} />
+          <line x1={-hs} y1={hw} x2={hs} y2={hw} stroke={color} strokeWidth={borderW} />
+          {Array.from({ length: count }).map((_, i) => (
+            <rect
+              key={i}
+              x={start + i * step}
+              y={-innerHalf}
+              width={barW}
+              height={innerH}
+              fill={color}
+            />
+          ))}
         </>
       )}
+
+      {/* 4. Diagonal Zebra (45° angled stripes framed by 12" transverse lines) */}
+      {style === 'zebra' && (() => {
+        const stripeW = 1.85;
+        const stripeStep = 3.9;
+        const polys: React.ReactNode[] = [];
+        const range = hs + innerHalf + stripeStep;
+        for (let c = -range; c <= range; c += stripeStep) {
+          const pts = clipDiagonalStripe(c, c + stripeW, hs - 0.3, innerHalf);
+          if (pts) {
+            polys.push(<polygon key={`zb-${c.toFixed(1)}`} points={pts} fill={color} />);
+          }
+        }
+        return (
+          <>
+            <line x1={-hs} y1={-hw} x2={hs} y2={-hw} stroke={color} strokeWidth={borderW} />
+            <line x1={-hs} y1={hw} x2={hs} y2={hw} stroke={color} strokeWidth={borderW} />
+            {polys}
+          </>
+        );
+      })()}
+
+      {/* 5. Bar Pairs (MUTCD 11th Ed. Fig. 3C-1 — twin 14" bars per pair, wheel-path avoidant) */}
+      {style === 'bar_pairs' && (() => {
+        const subW = 1.1;
+        const innerGap = 0.65;
+        const pairW = subW * 2 + innerGap;
+        const pairGap = 3.1;
+        const pairStep = pairW + pairGap;
+        const pairCount = Math.max(2, Math.floor((spanLength - 1.2) / pairStep));
+        const used = (pairCount - 1) * pairStep + pairW;
+        const x0 = -used / 2;
+        return Array.from({ length: pairCount }).map((_, i) => {
+          const px = x0 + i * pairStep;
+          return (
+            <g key={`bp-${i}`} fill={color}>
+              <rect x={px} y={-hw} width={subW} height={width} />
+              <rect x={px + subW + innerGap} y={-hw} width={subW} height={width} />
+            </g>
+          );
+        });
+      })()}
+
+      {/* 6. Utah School Crossing (Utah MUTCD Part 7: high-vis white bars + fluorescent YG emphasis borders) */}
+      {style === 'utah_school' && (
+        <>
+          <line x1={-hs} y1={-hw} x2={hs} y2={-hw} stroke={color} strokeWidth={borderW} />
+          <line x1={-hs} y1={hw} x2={hs} y2={hw} stroke={color} strokeWidth={borderW} />
+          {Array.from({ length: count }).map((_, i) => (
+            <rect
+              key={i}
+              x={start + i * step}
+              y={-innerHalf}
+              width={barW}
+              height={innerH}
+              fill={color}
+            />
+          ))}
+          <line x1={-hs} y1={-hw - 0.65} x2={hs} y2={-hw - 0.65} stroke="#C7E600" strokeWidth={0.48} />
+          <line x1={-hs} y1={hw + 0.65} x2={hs} y2={hw + 0.65} stroke="#C7E600" strokeWidth={0.48} />
+        </>
+      )}
+
+      {/* 7. Raised Crosswalk / Speed Table (MUTCD Fig. 3B-30: concrete table deck + ramp chevrons + continental bars) */}
+      {style === 'raised_table' && (() => {
+        const rampDepth = 2.3;
+        const chevStep = 4.6;
+        const chevCount = Math.max(2, Math.floor((spanLength - 2.4) / chevStep));
+        const chevUsed = (chevCount - 1) * chevStep;
+        const chevStart = -chevUsed / 2;
+        return (
+          <>
+            {/* Sloped approach ramps on both sides */}
+            <rect
+              x={-hs}
+              y={-hw - rampDepth}
+              width={spanLength}
+              height={rampDepth}
+              fill="#94A3B8"
+              opacity={0.62}
+            />
+            <rect
+              x={-hs}
+              y={hw}
+              width={spanLength}
+              height={rampDepth}
+              fill="#94A3B8"
+              opacity={0.62}
+            />
+            {/* Raised flat concrete deck */}
+            <rect
+              x={-hs}
+              y={-hw}
+              width={spanLength}
+              height={width}
+              fill="#CBD5E1"
+              opacity={0.46}
+              stroke="#64748B"
+              strokeWidth={0.22}
+            />
+            {/* Speed-table ramp triangles pointing up onto the raised deck */}
+            {Array.from({ length: chevCount }).map((_, i) => {
+              const cx = chevStart + i * chevStep;
+              return (
+                <g key={`rc-${i}`} fill={color} opacity={0.94}>
+                  <polygon
+                    points={`${cx - 1.1},${-hw - rampDepth + 0.25} ${cx + 1.1},${-hw - rampDepth + 0.25} ${cx},${-hw - 0.2}`}
+                  />
+                  <polygon
+                    points={`${cx - 1.1},${hw + rampDepth - 0.25} ${cx + 1.1},${hw + rampDepth - 0.25} ${cx},${hw + 0.2}`}
+                  />
+                </g>
+              );
+            })}
+            {/* High-visibility continental bars across raised top */}
+            {Array.from({ length: count }).map((_, i) => (
+              <rect
+                key={`rtb-${i}`}
+                x={start + i * step}
+                y={-hw + 0.45}
+                width={barW}
+                height={Math.max(1, width - 0.9)}
+                fill={color}
+              />
+            ))}
+          </>
+        );
+      })()}
+
+      {/* 8. Stamped Brick / Aesthetic Paver Crosswalk (MUTCD Sec. 3C.03: brick infill framed by 12" white borders) */}
+      {style === 'brick_aesthetic' && (() => {
+        const courseCount = Math.max(3, Math.round(innerH / 1.8));
+        const courseH = innerH / courseCount;
+        const brickLines: React.ReactNode[] = [];
+        for (let r = 1; r < courseCount; r++) {
+          const ry = -innerHalf + r * courseH;
+          brickLines.push(
+            <line
+              key={`br-h-${r}`}
+              x1={-hs}
+              y1={ry}
+              x2={hs}
+              y2={ry}
+              stroke="#7C2D12"
+              strokeWidth={0.14}
+              opacity={0.45}
+            />,
+          );
+        }
+        for (let r = 0; r < courseCount; r++) {
+          const ry0 = -innerHalf + r * courseH;
+          const ry1 = ry0 + courseH;
+          const shift = (r % 2) * 1.4;
+          for (let bx = -hs + shift + 1.4; bx < hs - 0.5; bx += 2.8) {
+            brickLines.push(
+              <line
+                key={`br-v-${r}-${bx.toFixed(1)}`}
+                x1={bx}
+                y1={ry0}
+                x2={bx}
+                y2={ry1}
+                stroke="#7C2D12"
+                strokeWidth={0.12}
+                opacity={0.38}
+              />,
+            );
+          }
+        }
+        return (
+          <>
+            <rect
+              x={-hs}
+              y={-innerHalf}
+              width={spanLength}
+              height={innerH}
+              fill="#B4533C"
+              opacity={0.82}
+            />
+            {brickLines}
+            <line x1={-hs} y1={-hw} x2={hs} y2={-hw} stroke={color} strokeWidth={borderW} />
+            <line x1={-hs} y1={hw} x2={hs} y2={hw} stroke={color} strokeWidth={borderW} />
+          </>
+        );
+      })()}
+
+      {/* 9. Pedestrian Continental + Green Dashed Bike Crossbike (MUTCD 11th Ed. Sec. 3H.06 / NACTO) */}
+      {style === 'bike_crossbike' && (() => {
+        const bikeH = Math.min(4.0, Math.max(2.6, width * 0.38));
+        const pedH = Math.max(3.0, width - bikeH - 0.5);
+        const pedY0 = -hw;
+        const bikeY0 = hw - bikeH;
+        const dashW = 2.0;
+        const dashGap = 1.8;
+        const dashStep = dashW + dashGap;
+        const dashCount = Math.max(2, Math.floor((spanLength - 1.0) / dashStep));
+        const dashUsed = (dashCount - 1) * dashStep + dashW;
+        const dashStart = -dashUsed / 2;
+        return (
+          <>
+            {/* Pedestrian continental bars */}
+            {Array.from({ length: count }).map((_, i) => (
+              <rect
+                key={`cb-p-${i}`}
+                x={start + i * step}
+                y={pedY0}
+                width={barW}
+                height={pedH}
+                fill={color}
+              />
+            ))}
+            {/* Green bike conflict blocks ("elephant's feet") */}
+            {Array.from({ length: dashCount }).map((_, i) => (
+              <rect
+                key={`cb-g-${i}`}
+                x={dashStart + i * dashStep}
+                y={bikeY0}
+                width={dashW}
+                height={bikeH}
+                fill={UDOT_COLORS.bikeGreen}
+                opacity={0.88}
+              />
+            ))}
+            {/* Crisp white dashed borders flanking the green crossbike */}
+            <line
+              x1={-hs}
+              y1={bikeY0}
+              x2={hs}
+              y2={bikeY0}
+              stroke={color}
+              strokeWidth={0.42}
+              strokeDasharray="2 1.8"
+            />
+            <line
+              x1={-hs}
+              y1={hw}
+              x2={hs}
+              y2={hw}
+              stroke={color}
+              strokeWidth={0.42}
+              strokeDasharray="2 1.8"
+            />
+          </>
+        );
+      })()}
     </g>
   );
 }

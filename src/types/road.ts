@@ -4,7 +4,16 @@ export type DisplayUnit = 'ft' | 'in';
 export type ScaleMode = 'real_life' | 'fit_to_page' | 'tabletop';
 export type UiMode = 'simple' | 'engineer';
 export type DwsColor = 'yellow' | 'charcoal';
-export type CrosswalkStyle = 'continental' | 'parallel' | 'ladder' | 'utah_school';
+export type CrosswalkStyle =
+  | 'continental'
+  | 'ladder'
+  | 'parallel'
+  | 'zebra'
+  | 'bar_pairs'
+  | 'utah_school'
+  | 'raised_table'
+  | 'brick_aesthetic'
+  | 'bike_crossbike';
 export type RampType = 'perpendicular_dual' | 'diagonal_apex' | 'parallel' | 'blended';
 export type RoadClass = 'urban' | 'rural' | 'freeway';
 export type RoadsideBarrierType = 'none' | 'guardrail' | 'concrete' | 'cable' | 'delineators';
@@ -162,6 +171,7 @@ export interface IntersectionLegConfig {
   crosswalkStyle: CrosswalkStyle;
   hasCrosswalk: boolean;
   sidewalkWidth: number;
+  parkStripWidth?: number; // ft grass utility park strip between curb & sidewalk (0..10)
   multipurposeTrail: boolean;
   curbRadiusFt: number;
   lightRail: boolean;

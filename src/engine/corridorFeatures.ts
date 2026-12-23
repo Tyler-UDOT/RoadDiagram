@@ -89,8 +89,37 @@ function makeUtilId(prefix: string): string {
 }
 
 /**
+ * Suggests a realistic lateral offset (ft from centerline) for a newly added APWA utility run.
+ * When a grass park strip exists between the curb and sidewalk, routes dry/curbside utilities
+ * (ITS fiber, gas, electric, water) cleanly inside the grass utility corridor!
+ */
+export function getSuggestedUtilityOffset(block: RoadBlock, kind: UtilityKind): number {
+  const lay = computeCrossSectionLayout(block.profile);
+  const botPark = lay.bottom.parkStripBand;
+  const topPark = lay.top.parkStripBand;
+  const botParkMid = botPark ? (botPark.y0 + botPark.y1) / 2 : lay.asphaltBottom + 3.5;
+  const topParkMid = topPark ? (topPark.y0 + topPark.y1) / 2 : lay.asphaltTop - 4.0;
+
+  switch (kind) {
+    case 'fiber_its':
+      return Number(botParkMid.toFixed(1));
+    case 'electric':
+      return Number((botPark ? botParkMid + Math.min(1.5, botPark.width * 0.22) : botParkMid + 1.5).toFixed(1));
+    case 'gas':
+      return Number(topParkMid.toFixed(1));
+    case 'water':
+      return Number((topPark ? topParkMid - Math.min(1.5, topPark.width * 0.22) : lay.asphaltTop + 3.5).toFixed(1));
+    case 'storm':
+      return Number((lay.asphaltBottom - 2.5).toFixed(1));
+    case 'sewer':
+      return 0;
+  }
+}
+
+/**
  * Generates standard UDOT / municipal subsurface utility offsets for a block
  * (1-click "Typical Utilities" in Simple Mode, editable per-run in Engineer Mode).
+ * Automatically routes curbside utilities inside the grass park strip when present.
  */
 export function createTypicalUtilitiesForBlock(block: RoadBlock): UtilityRunConfig[] {
   const lay = computeCrossSectionLayout(block.profile);
@@ -144,7 +173,16 @@ export function createTypicalUtilitiesForBlock(block: RoadBlock): UtilityRunConf
     ];
   }
 
-  // Urban arterial / street typical municipal cross-section
+  // Urban arterial / street typical municipal cross-section:
+  // Place curbside ITS Fiber, Gas, and Water cleanly inside grass park strips when available!
+  const botPark = lay.bottom.parkStripBand;
+  const topPark = lay.top.parkStripBand;
+  const itsOff = botPark ? (botPark.y0 + botPark.y1) / 2 : botCurb + 3.5;
+  const gasOff = topPark ? (topPark.y0 + topPark.y1) / 2 : topCurb - 4.0;
+  const waterOff = topPark
+    ? topPark.y0 + (topPark.y1 - topPark.y0) * 0.25
+    : topCurb + 3.5;
+
   return [
     {
       id: makeUtilId('sd'),
@@ -158,7 +196,7 @@ export function createTypicalUtilitiesForBlock(block: RoadBlock): UtilityRunConf
     {
       id: makeUtilId('w'),
       kind: 'water',
-      offsetFt: Number((topCurb + 3.5).toFixed(1)),
+      offsetFt: Number(waterOff.toFixed(1)),
       label: '8" WATER DIP',
       sueLevel: 'QL-B',
       depthFt: 5.0,
@@ -167,7 +205,7 @@ export function createTypicalUtilitiesForBlock(block: RoadBlock): UtilityRunConf
     {
       id: makeUtilId('its'),
       kind: 'fiber_its',
-      offsetFt: Number((botCurb + 3.5).toFixed(1)),
+      offsetFt: Number(itsOff.toFixed(1)),
       label: '2" UDOT ITS',
       sueLevel: 'QL-A',
       depthFt: 3.0,
@@ -176,7 +214,7 @@ export function createTypicalUtilitiesForBlock(block: RoadBlock): UtilityRunConf
     {
       id: makeUtilId('gas'),
       kind: 'gas',
-      offsetFt: Number((topCurb - 4.0).toFixed(1)),
+      offsetFt: Number(gasOff.toFixed(1)),
       label: '6" GAS',
       sueLevel: 'QL-B',
       depthFt: 3.5,

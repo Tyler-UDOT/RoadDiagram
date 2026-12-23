@@ -58,12 +58,39 @@ export function renderTransition(
   const quad = (a0: number, a1: number, b0: number, b1: number) =>
     `${pt(pA, vA, a0)} ${pt(pB, vB, b0)} ${pt(pB, vB, b1)} ${pt(pA, vA, a1)}`;
 
-  // 1. Sidewalk & curb transition skirts
+  // 1. Grass park strip, sidewalk & curb transition skirts
+  const topParkEndA = layA.top.parkStripBand ? layA.top.parkStripBand.y1 : layA.top.curbOuterEdge;
+  const topParkEndB = layB.top.parkStripBand ? layB.top.parkStripBand.y1 : layB.top.curbOuterEdge;
+  const botParkEndA = layA.bottom.parkStripBand ? layA.bottom.parkStripBand.y1 : layA.bottom.curbOuterEdge;
+  const botParkEndB = layB.bottom.parkStripBand ? layB.bottom.parkStripBand.y1 : layB.bottom.curbOuterEdge;
+
+  if (layA.top.parkStripBand || layB.top.parkStripBand) {
+    buckets.landscape.push(
+      <polygon
+        key={`${k}-pkt`}
+        points={quad(layA.top.curbOuterEdge, topParkEndA, layB.top.curbOuterEdge, topParkEndB)}
+        fill={palette.parkStrip}
+        stroke={palette.curbLine}
+        strokeWidth={0.12}
+      />,
+    );
+  }
+  if (layA.bottom.parkStripBand || layB.bottom.parkStripBand) {
+    buckets.landscape.push(
+      <polygon
+        key={`${k}-pkb`}
+        points={quad(layA.bottom.curbOuterEdge, botParkEndA, layB.bottom.curbOuterEdge, botParkEndB)}
+        fill={palette.parkStrip}
+        stroke={palette.curbLine}
+        strokeWidth={0.12}
+      />,
+    );
+  }
   if (layA.top.sidewalkBand || layB.top.sidewalkBand) {
     buckets.curbs.push(
       <polygon
         key={`${k}-swt`}
-        points={quad(layA.top.curbOuterEdge, layA.outerTop, layB.top.curbOuterEdge, layB.outerTop)}
+        points={quad(topParkEndA, layA.outerTop, topParkEndB, layB.outerTop)}
         fill={palette.sidewalk}
         stroke={palette.curbLine}
         strokeWidth={0.16}
@@ -74,7 +101,7 @@ export function renderTransition(
     buckets.curbs.push(
       <polygon
         key={`${k}-swb`}
-        points={quad(layA.bottom.curbOuterEdge, layA.outerBottom, layB.bottom.curbOuterEdge, layB.outerBottom)}
+        points={quad(botParkEndA, layA.outerBottom, botParkEndB, layB.outerBottom)}
         fill={palette.sidewalk}
         stroke={palette.curbLine}
         strokeWidth={0.16}

@@ -34,6 +34,14 @@ export interface LegEdges {
   outEdge: number; // tight receiving curb (zero giant shoulder!)
   rtWidth: number;
   swW: number;
+  parkStripW: number;
+}
+
+export function getOppositeLegKey(legKey: IntersectionLegKey): IntersectionLegKey {
+  if (legKey === 'west') return 'east';
+  if (legKey === 'east') return 'west';
+  if (legKey === 'north') return 'south';
+  return 'north';
 }
 
 export interface ResolvedIntersectionGeometry {
@@ -141,7 +149,8 @@ export function computeLegEdges(
   const rtWidth = Math.max(0, leg.rightTurnLanes) * axis.lw;
   const inBoxEdge = inMidEdge + rtWidth;
   const outEdge = thruEndOut + (hasOutBike ? axis.bikeW : 0);
-  const swW = Math.max(0, leg.sidewalkWidth || 6);
+  const swW = Math.max(0, leg.sidewalkWidth ?? 6);
+  const parkStripW = Math.max(0, leg.parkStripWidth ?? 0);
 
   return {
     hasOutBike,
@@ -155,6 +164,7 @@ export function computeLegEdges(
     outEdge,
     rtWidth,
     swW,
+    parkStripW,
   };
 }
 
@@ -181,6 +191,7 @@ export function defaultLeg(
     crosswalkStyle: 'continental',
     hasCrosswalk: true,
     sidewalkWidth: 6,
+    parkStripWidth: 0,
     multipurposeTrail: false,
     curbRadiusFt: 14,
     lightRail: false,
@@ -415,6 +426,7 @@ export function buildLegPortProfile(
       curbAndGutter: true,
       shoulderWidth: 0,
       sidewalkWidth: edges.swW,
+      parkStripWidth: edges.parkStripW,
       multipurposeTrail: leg.multipurposeTrail,
     });
   };
@@ -448,4 +460,69 @@ export function buildLegPortProfile(
     top: bottomIsInbound ? outboundSide : inboundSide,
     bottom: bottomIsInbound ? inboundSide : outboundSide,
   };
+}
+
+/**
+ * Ensures an intersection block has enough arm length outside its intersection box
+ * so crosswalks, stop bars, and turn pockets never get crushed when widening approaches.
+ */
+export function ensureIntersectionArmClearance(block: RoadBlock): RoadBlock {
+  if (block.type !== 'intersection_4way' && block.type !== 'intersection_t') return block;
+  const g = resolveIntersectionGeometry(block);
+  const maxBox = Math.max(g.boxW, g.boxE, g.boxN, g.boxS);
+  const minHalfLen = maxBox + 38;
+  const requiredLen = Math.min(480, Math.ceil((minHalfLen * 2) / 4) * 4);
+  if (requiredLen <= block.length) return block;
+  return {
+    ...block,
+    length: requiredLen,
+    realLengthFt: block.realLengthFt ? Math.max(block.realLengthFt, requiredLen) : block.realLengthFt,
+  };
+}
+
+/**
+ * Atomically updates a single intersection leg while preserving straight-through lane continuity:
+ * - Changing `lanesIn` automatically syncs the opposing leg's `lanesOut` (so straight-through
+ *   traffic always has matching receiving lanes on the opposite side of the intersection).
+ * - On a T-intersection stem (where the opposite leg is disabled), changing `lanesIn` syncs
+ *   that stem's `lanesOut` unless `lanesOut` was explicitly specified.
+ * - Automatically expands intersection arm length if needed so crosswalks & pockets stay crisp.
+ */
+export function updateIntersectionLeg(
+  block: RoadBlock,
+  legKey: IntersectionLegKey,
+  patch: Partial<IntersectionLegConfig>,
+): RoadBlock {
+  if (!block.legs) return block;
+  const currentLeg = block.legs[legKey];
+  const oppKey = getOppositeLegKey(legKey);
+  const currentOpp = block.legs[oppKey];
+
+  const nextLeg: IntersectionLegConfig = {
+    ...currentLeg,
+    ...patch,
+  };
+
+  let nextOpp: IntersectionLegConfig = currentOpp;
+
+  if (patch.lanesIn !== undefined) {
+    if (currentOpp.enabled) {
+      nextOpp = {
+        ...currentOpp,
+        lanesOut: patch.lanesIn,
+      };
+    } else if (patch.lanesOut === undefined) {
+      nextLeg.lanesOut = patch.lanesIn;
+    }
+  }
+
+  const nextBlock: RoadBlock = {
+    ...block,
+    legs: {
+      ...block.legs,
+      [legKey]: nextLeg,
+      [oppKey]: nextOpp,
+    },
+  };
+  return ensureIntersectionArmClearance(nextBlock);
 }

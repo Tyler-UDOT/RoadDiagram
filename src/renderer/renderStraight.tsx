@@ -442,7 +442,15 @@ function renderSideBands(
       wrapTransform(
         block,
         `${k}-park`,
-        <rect x={x0} y={py} width={len} height={side.parkStripBand.width} fill={palette.parkStrip} />,
+        <rect
+          x={x0}
+          y={py}
+          width={len}
+          height={side.parkStripBand.width}
+          fill={palette.parkStrip}
+          stroke={palette.curbLine}
+          strokeWidth={0.12}
+        />,
       ),
     );
   }

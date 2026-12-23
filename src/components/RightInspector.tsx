@@ -1,11 +1,20 @@
 import { Bookmark, Eye, Plus, RotateCw, SlidersHorizontal, Trash2, Unlink } from 'lucide-react';
 import { useState } from 'react';
-import { APWA_UTILITY_META, createTypicalUtilitiesForBlock } from '../engine/corridorFeatures';
+import {
+  APWA_UTILITY_META,
+  createTypicalUtilitiesForBlock,
+  getSuggestedUtilityOffset,
+} from '../engine/corridorFeatures';
 import { computeCorridorStationing } from '../engine/corridorGraph';
+import { ensureIntersectionArmClearance, updateIntersectionLeg } from '../engine/intersectionGeometry';
 import { computeEffectiveSheetScale } from '../engine/scaleEngine';
 import { computeIntersectionSweptPath, DESIGN_VEHICLES } from '../engine/sweptPath';
 import { nextId } from '../standards/presets';
-import { ENTRANCE_RAMP_CATALOG, EXIT_RAMP_CATALOG } from '../standards/udotMutcd';
+import {
+  CROSSWALK_STYLE_CATALOG,
+  ENTRANCE_RAMP_CATALOG,
+  EXIT_RAMP_CATALOG,
+} from '../standards/udotMutcd';
 import type {
   BikeTreatment,
   Connection,
@@ -394,10 +403,34 @@ export function RightInspector({
       }));
     };
 
+    const updateBothSides = (patch: Partial<SideSpec>) => {
+      onUpdateBlock(b.id, (prev) => ({
+        ...prev,
+        profile: {
+          ...prev.profile,
+          top: { ...prev.profile.top, ...patch },
+          bottom: { ...prev.profile.bottom, ...patch },
+        },
+      }));
+    };
+
     const updateLeg = (legKey: 'west' | 'east' | 'north' | 'south', patch: Partial<IntersectionLegConfig>) => {
+      onUpdateBlock(b.id, (prev) => updateIntersectionLeg(prev, legKey, patch));
+    };
+
+    const updateAllLegs = (patch: Partial<IntersectionLegConfig>) => {
       onUpdateBlock(b.id, (prev) => {
         if (!prev.legs) return prev;
-        return { ...prev, legs: { ...prev.legs, [legKey]: { ...prev.legs[legKey], ...patch } } };
+        const next: RoadBlock = {
+          ...prev,
+          legs: {
+            west: prev.legs.west.enabled ? { ...prev.legs.west, ...patch } : prev.legs.west,
+            east: prev.legs.east.enabled ? { ...prev.legs.east, ...patch } : prev.legs.east,
+            north: prev.legs.north.enabled ? { ...prev.legs.north, ...patch } : prev.legs.north,
+            south: prev.legs.south.enabled ? { ...prev.legs.south, ...patch } : prev.legs.south,
+          },
+        };
+        return ensureIntersectionArmClearance(next);
       });
     };
 
@@ -736,7 +769,7 @@ export function RightInspector({
                   {
                     id: nextId('utl'),
                     kind,
-                    offsetFt: 24,
+                    offsetFt: getSuggestedUtilityOffset(p, kind),
                     label: meta.defaultLabel,
                     sueLevel: 'QL-B' as SueQualityLevel,
                     depthFt: meta.defaultDepthFt,
@@ -745,6 +778,7 @@ export function RightInspector({
                 ],
               }));
             };
+            const hasGrassStrip = (b.profile.bottom.parkStripWidth ?? 0) > 0 || (b.profile.top.parkStripWidth ?? 0) > 0;
 
             return (
               <>
@@ -752,6 +786,11 @@ export function RightInspector({
 
                 <div className="insp-section">
                   <div className="insp-section-title">Utilities, Lighting &amp; Civil</div>
+                  {hasGrassStrip && (
+                    <div className="callout ok" style={{ marginBottom: 6, fontSize: 10.5 }}>
+                      Grass park strip active ({Math.max(b.profile.bottom.parkStripWidth, b.profile.top.parkStripWidth)}&apos;) — curbside utilities auto-routed inside the grass utility corridor.
+                    </div>
+                  )}
 
                   {/* SIMPLE + ENGINEER: 1-Click Typical Utilities */}
                   <Toggle
@@ -1325,6 +1364,104 @@ export function RightInspector({
                   </div>
                 </div>
               )}
+
+              {/* SIDEWALKS & GRASS PARK STRIP (UTILITY CORRIDOR) */}
+              {b.profile.roadClass !== 'freeway' && b.type !== 'bridge_river' && b.type !== 'canyon_road' && b.type !== 'runaway_truck_ramp' && (() => {
+                const hasSw = (b.profile.bottom.sidewalkWidth ?? 0) > 0 || (b.profile.top.sidewalkWidth ?? 0) > 0;
+                const parkW = Math.max(b.profile.bottom.parkStripWidth ?? 0, b.profile.top.parkStripWidth ?? 0);
+                const hasPark = parkW > 0;
+                return (
+                  <div className="insp-section">
+                    <div className="insp-section-title">Sidewalks &amp; Grass Park Strip</div>
+                    <Toggle
+                      label="Curb & Sidewalks"
+                      checked={hasSw}
+                      onChange={(v) =>
+                        updateBothSides({
+                          curbAndGutter: v ? true : b.profile.bottom.curbAndGutter,
+                          sidewalkWidth: v ? 6 : 0,
+                          parkStripWidth: v ? b.profile.bottom.parkStripWidth : 0,
+                        })
+                      }
+                    />
+                    <Toggle
+                      label="Grass Park Strip (Utilities)"
+                      checked={hasPark}
+                      onChange={(v) =>
+                        updateBothSides({
+                          curbAndGutter: v ? true : b.profile.bottom.curbAndGutter,
+                          sidewalkWidth: v ? Math.max(5, b.profile.bottom.sidewalkWidth || 6) : b.profile.bottom.sidewalkWidth,
+                          parkStripWidth: v ? 6 : 0,
+                        })
+                      }
+                    />
+                    {hasPark && (
+                      <div className="insp-row">
+                        <span className="insp-label">Grass Strip ({parkW}&apos;)</span>
+                        <input
+                          type="range"
+                          className="range-input"
+                          style={{ width: 115 }}
+                          min={3}
+                          max={10}
+                          step={1}
+                          value={parkW}
+                          onChange={(e) => updateBothSides({ parkStripWidth: Number(e.target.value) })}
+                        />
+                      </div>
+                    )}
+                    {isEngineer && hasSw && (
+                      <div className="insp-grid-2">
+                        <div className="insp-field">
+                          <label className="insp-label">Top Sw ({b.profile.top.sidewalkWidth}&apos;)</label>
+                          <input
+                            type="range"
+                            className="range-input"
+                            min={0}
+                            max={10}
+                            step={1}
+                            value={b.profile.top.sidewalkWidth}
+                            onChange={(e) => updateSide('top', { sidewalkWidth: Number(e.target.value) })}
+                          />
+                        </div>
+                        <div className="insp-field">
+                          <label className="insp-label">Bot Sw ({b.profile.bottom.sidewalkWidth}&apos;)</label>
+                          <input
+                            type="range"
+                            className="range-input"
+                            min={0}
+                            max={10}
+                            step={1}
+                            value={b.profile.bottom.sidewalkWidth}
+                            onChange={(e) => updateSide('bottom', { sidewalkWidth: Number(e.target.value) })}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* MID-BLOCK TRAIL / SCHOOL CROSSING STYLE */}
+              {b.type === 'trail_crossing' && (
+                <div className="insp-section">
+                  <div className="insp-section-title">Mid-Block Crosswalk Type</div>
+                  <select
+                    className="insp-select"
+                    value={b.trailCrosswalkStyle ?? 'utah_school'}
+                    onChange={(e) => onUpdateBlock(b.id, (p) => ({ ...p, trailCrosswalkStyle: e.target.value as CrosswalkStyle }))}
+                  >
+                    {CROSSWALK_STYLE_CATALOG.map((cw) => (
+                      <option key={cw.id} value={cw.id}>{cw.label}</option>
+                    ))}
+                  </select>
+                  <Toggle
+                    label="RRFB Flashing Beacons"
+                    checked={b.hasRrfbBeacons !== false}
+                    onChange={(v) => onUpdateBlock(b.id, (p) => ({ ...p, hasRrfbBeacons: v }))}
+                  />
+                </div>
+              )}
             </>
           )}
             </>
@@ -1426,74 +1563,160 @@ export function RightInspector({
             </>
           )}
 
-          {/* INTERSECTION CONTROLS (Skew Angle + Per-Leg Turn Lanes + Curb Ramps) */}
-          {blockTab === 'geometry' && isIntersection && b.legs && (
-            <>
-              <div className="insp-section">
-                <div className="insp-section-title">Pedestrian Ramps, DWS &amp; Skew</div>
-                <select className="insp-select" value={b.rampType ?? 'perpendicular_dual'} onChange={(e) => onUpdateBlock(b.id, (p) => ({ ...p, rampType: e.target.value as RampType }))}>
-                  <option value="perpendicular_dual">Dual Perpendicular (UDOT Std)</option>
-                  <option value="diagonal_apex">Single Diagonal / Apex</option>
-                  <option value="parallel">Parallel Curb Ramp</option>
-                  <option value="blended">Blended Transition</option>
-                </select>
-                {isEngineer && (
-                  <div className="insp-row">
-                    <span className="insp-label">Skew Angle ({b.skewAngleDeg ?? 90}°)</span>
-                    <input type="range" className="range-input" style={{ width: 115 }} min={60} max={120} step={5} value={b.skewAngleDeg ?? 90} onChange={(e) => onUpdateBlock(b.id, (p) => ({ ...p, skewAngleDeg: Number(e.target.value) }))} />
+          {/* INTERSECTION CONTROLS (Crosswalks, Grass Park Strip, Ramps, Skew & Per-Leg Geometry) */}
+          {blockTab === 'geometry' && isIntersection && b.legs && (() => {
+            const enabledLegs = (['west', 'east', 'north', 'south'] as const)
+              .map((k) => b.legs![k])
+              .filter((lg) => lg.enabled);
+            const maxLegPark = Math.max(0, ...enabledLegs.map((lg) => lg.parkStripWidth ?? 0));
+            const hasLegPark = maxLegPark > 0;
+            const commonCwStyle = enabledLegs[0]?.crosswalkStyle ?? 'continental';
+            return (
+              <>
+                <div className="insp-section">
+                  <div className="insp-section-title">Crosswalks, Ramps &amp; Park Strip</div>
+                  <div className="insp-field">
+                    <label className="insp-label">Crosswalk Style (All Legs)</label>
+                    <select
+                      className="insp-select"
+                      value={commonCwStyle}
+                      onChange={(e) => updateAllLegs({ crosswalkStyle: e.target.value as CrosswalkStyle, hasCrosswalk: true })}
+                    >
+                      {CROSSWALK_STYLE_CATALOG.map((cw) => (
+                        <option key={cw.id} value={cw.id}>{cw.label}</option>
+                      ))}
+                    </select>
                   </div>
-                )}
-                <div className="swatch-row">
-                  {(['yellow', 'charcoal'] as DwsColor[]).map((dc) => (
-                    <button key={dc} type="button" className={`swatch-btn ${(b.dwsColor ?? sheet.defaultDwsColor) === dc ? 'active' : ''}`} onClick={() => onUpdateBlock(b.id, (p) => ({ ...p, dwsColor: dc }))}>
-                      <span className="swatch-dot" style={{ background: dc === 'yellow' ? '#F5C400' : '#3D4249' }} />
-                      {dc === 'yellow' ? 'Safety Yellow' : 'Charcoal'}
-                    </button>
-                  ))}
+                  <Toggle
+                    label="Grass Park Strip (Utilities)"
+                    checked={hasLegPark}
+                    onChange={(v) =>
+                      updateAllLegs({
+                        parkStripWidth: v ? 6 : 0,
+                        sidewalkWidth: v ? Math.max(5, enabledLegs[0]?.sidewalkWidth || 6) : enabledLegs[0]?.sidewalkWidth ?? 6,
+                      })
+                    }
+                  />
+                  {hasLegPark && (
+                    <div className="insp-row">
+                      <span className="insp-label">Grass Strip ({maxLegPark}&apos;)</span>
+                      <input
+                        type="range"
+                        className="range-input"
+                        style={{ width: 115 }}
+                        min={3}
+                        max={10}
+                        step={1}
+                        value={maxLegPark}
+                        onChange={(e) => updateAllLegs({ parkStripWidth: Number(e.target.value) })}
+                      />
+                    </div>
+                  )}
+                  <div className="insp-field">
+                    <label className="insp-label">ADA Curb Ramp Style</label>
+                    <select className="insp-select" value={b.rampType ?? 'perpendicular_dual'} onChange={(e) => onUpdateBlock(b.id, (p) => ({ ...p, rampType: e.target.value as RampType }))}>
+                      <option value="perpendicular_dual">Dual Perpendicular (UDOT Std)</option>
+                      <option value="diagonal_apex">Single Diagonal / Apex</option>
+                      <option value="parallel">Parallel Curb Ramp</option>
+                      <option value="blended">Blended Transition</option>
+                    </select>
+                  </div>
+                  {isEngineer && (
+                    <div className="insp-row">
+                      <span className="insp-label">Skew Angle ({b.skewAngleDeg ?? 90}°)</span>
+                      <input type="range" className="range-input" style={{ width: 115 }} min={60} max={120} step={5} value={b.skewAngleDeg ?? 90} onChange={(e) => onUpdateBlock(b.id, (p) => ({ ...p, skewAngleDeg: Number(e.target.value) }))} />
+                    </div>
+                  )}
+                  <div className="swatch-row">
+                    {(['yellow', 'charcoal'] as DwsColor[]).map((dc) => (
+                      <button key={dc} type="button" className={`swatch-btn ${(b.dwsColor ?? sheet.defaultDwsColor) === dc ? 'active' : ''}`} onClick={() => onUpdateBlock(b.id, (p) => ({ ...p, dwsColor: dc }))}>
+                        <span className="swatch-dot" style={{ background: dc === 'yellow' ? '#F5C400' : '#3D4249' }} />
+                        {dc === 'yellow' ? 'Safety Yellow' : 'Charcoal'}
+                      </button>
+                    ))}
+                  </div>
+                  <Toggle label="TRAX Light Rail Crossing" checked={b.profile.lightRail} onChange={(v) => onUpdateBlock(b.id, (p) => ({ ...p, profile: { ...p.profile, lightRail: v } }))} />
                 </div>
-                <Toggle label="TRAX Light Rail Crossing" checked={b.profile.lightRail} onChange={(v) => onUpdateBlock(b.id, (p) => ({ ...p, profile: { ...p.profile, lightRail: v } }))} />
-              </div>
 
-              {(['west', 'east', 'north', 'south'] as const).map((legKey) => {
-                const leg = b.legs![legKey];
-                if (!leg.enabled) return null;
-                return (
-                  <div className="insp-section" key={legKey}>
-                    <div className="insp-section-title">{legKey.toUpperCase()} Approach</div>
-                    <div className="insp-row">
-                      <span className="insp-label">Through Lanes</span>
-                      <Stepper value={leg.lanesIn} min={1} max={3} onChange={(n) => updateLeg(legKey, { lanesIn: n })} />
+                {(['west', 'east', 'north', 'south'] as const).map((legKey) => {
+                  const leg = b.legs![legKey];
+                  if (!leg.enabled) return null;
+                  return (
+                    <div className="insp-section" key={legKey}>
+                      <div className="insp-section-title">{legKey.toUpperCase()} Approach</div>
+                      <div className="insp-row">
+                        <span className="insp-label" title="Automatically matches receiving lanes on the opposite side of the intersection">
+                          Through Lanes
+                        </span>
+                        <Stepper value={leg.lanesIn} min={1} max={4} onChange={(n) => updateLeg(legKey, { lanesIn: n })} />
+                      </div>
+                      {isEngineer && (
+                        <div className="insp-row">
+                          <span className="insp-label" title="Outbound receiving lanes exiting on this leg">
+                            Receiving (Exit) Lanes
+                          </span>
+                          <Stepper value={leg.lanesOut} min={1} max={4} onChange={(n) => updateLeg(legKey, { lanesOut: n })} />
+                        </div>
+                      )}
+                      <div className="insp-row">
+                        <span className="insp-label">Left-Turn Lanes</span>
+                        <Stepper value={leg.leftTurnLanes} min={0} max={2} onChange={(n) => updateLeg(legKey, { leftTurnLanes: n })} />
+                      </div>
+                      <div className="insp-row">
+                        <span className="insp-label">Right-Turn Lanes</span>
+                        <Stepper value={leg.rightTurnLanes} min={0} max={2} onChange={(n) => updateLeg(legKey, { rightTurnLanes: n })} />
+                      </div>
+                      <Toggle label="Green Bike Lane" checked={leg.bikeLane} variant="bike" onChange={(v) => updateLeg(legKey, { bikeLane: v, bikeGreenPaint: true })} />
+                      {leg.bikeLane && (
+                        <select className="insp-select" value={leg.bikeTreatment} onChange={(e) => updateLeg(legKey, { bikeTreatment: e.target.value as BikeTreatment })}>
+                          <option value="keyhole_pocket">Keyhole / Pocket Through</option>
+                          <option value="mixing_zone">Dashed Mixing Zone</option>
+                          <option value="none">Curbside Bike Lane</option>
+                        </select>
+                      )}
+                      <Toggle label="Red Bus Lane" checked={leg.busLane} variant="bus" onChange={(v) => updateLeg(legKey, { busLane: v, busRedPaint: true })} />
+                      <Toggle label="Marked Crosswalk" checked={leg.hasCrosswalk} onChange={(v) => updateLeg(legKey, { hasCrosswalk: v })} />
+                      {leg.hasCrosswalk && (
+                        <select className="insp-select" value={leg.crosswalkStyle} onChange={(e) => updateLeg(legKey, { crosswalkStyle: e.target.value as CrosswalkStyle })}>
+                          {CROSSWALK_STYLE_CATALOG.map((cw) => (
+                            <option key={cw.id} value={cw.id}>{cw.label}</option>
+                          ))}
+                        </select>
+                      )}
+                      {isEngineer && (
+                        <div className="insp-grid-2">
+                          <div className="insp-field">
+                            <label className="insp-label">Grass ({leg.parkStripWidth ?? 0}&apos;)</label>
+                            <input
+                              type="range"
+                              className="range-input"
+                              min={0}
+                              max={10}
+                              step={1}
+                              value={leg.parkStripWidth ?? 0}
+                              onChange={(e) => updateLeg(legKey, { parkStripWidth: Number(e.target.value) })}
+                            />
+                          </div>
+                          <div className="insp-field">
+                            <label className="insp-label">Sidewalk ({leg.sidewalkWidth ?? 6}&apos;)</label>
+                            <input
+                              type="range"
+                              className="range-input"
+                              min={0}
+                              max={10}
+                              step={1}
+                              value={leg.sidewalkWidth ?? 6}
+                              onChange={(e) => updateLeg(legKey, { sidewalkWidth: Number(e.target.value) })}
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div className="insp-row">
-                      <span className="insp-label">Left-Turn Lanes</span>
-                      <Stepper value={leg.leftTurnLanes} min={0} max={2} onChange={(n) => updateLeg(legKey, { leftTurnLanes: n })} />
-                    </div>
-                    <div className="insp-row">
-                      <span className="insp-label">Right-Turn Lanes</span>
-                      <Stepper value={leg.rightTurnLanes} min={0} max={2} onChange={(n) => updateLeg(legKey, { rightTurnLanes: n })} />
-                    </div>
-                    <Toggle label="Green Bike Lane" checked={leg.bikeLane} variant="bike" onChange={(v) => updateLeg(legKey, { bikeLane: v, bikeGreenPaint: true })} />
-                    {leg.bikeLane && (
-                      <select className="insp-select" value={leg.bikeTreatment} onChange={(e) => updateLeg(legKey, { bikeTreatment: e.target.value as BikeTreatment })}>
-                        <option value="keyhole_pocket">Keyhole / Pocket Through</option>
-                        <option value="mixing_zone">Dashed Mixing Zone</option>
-                        <option value="none">Curbside Bike Lane</option>
-                      </select>
-                    )}
-                    <Toggle label="Red Bus Lane" checked={leg.busLane} variant="bus" onChange={(v) => updateLeg(legKey, { busLane: v, busRedPaint: true })} />
-                    {isEngineer && (
-                      <select className="insp-select" value={leg.crosswalkStyle} onChange={(e) => updateLeg(legKey, { crosswalkStyle: e.target.value as CrosswalkStyle })}>
-                        <option value="continental">UDOT Continental Crosswalk</option>
-                        <option value="utah_school">Utah School Crosswalk (Pt. 7)</option>
-                        <option value="ladder">Ladder Crosswalk</option>
-                        <option value="parallel">Parallel Lines</option>
-                      </select>
-                    )}
-                  </div>
-                );
-              })}
-            </>
-          )}
+                  );
+                })}
+              </>
+            );
+          })()}
 
           <button type="button" className="btn danger" onClick={() => onDeleteBlock(b.id)}>
             <Trash2 size={14} /> Delete Block

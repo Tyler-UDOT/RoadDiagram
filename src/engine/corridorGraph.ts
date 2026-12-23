@@ -7,7 +7,12 @@ import type {
   RoadBlock,
 } from '../types/road';
 import { alignProfileToNormal, cloneProfile } from './crossSection';
-import { defaultLeg, resolveIntersectionGeometry } from './intersectionGeometry';
+import {
+  defaultLeg,
+  ensureIntersectionArmClearance,
+  getOppositeLegKey,
+  resolveIntersectionGeometry,
+} from './intersectionGeometry';
 import { getCurveExitLocal, getPortById } from './ports';
 
 const LEG_KEYS: IntersectionLegKey[] = ['west', 'east', 'north', 'south'];
@@ -22,7 +27,7 @@ function isLegPort(portId: PortId): portId is IntersectionLegKey {
 
 /**
  * Applies a road port's profile (already aligned to the intersection leg's bottomNormalDeg)
- * onto an intersection leg config, keeping lanes, bike, bus, sidewalk, and LRT in sync.
+ * onto an intersection leg config, keeping lanes, bike, bus, sidewalk, park strip, and LRT in sync.
  */
 function applyProfileToIntersectionLeg(
   block: RoadBlock,
@@ -31,26 +36,41 @@ function applyProfileToIntersectionLeg(
 ): RoadBlock {
   const geom = resolveIntersectionGeometry(block);
   const existingLeg = geom.legs[legKey];
+  const oppKey = getOppositeLegKey(legKey);
+  const existingOpp = geom.legs[oppKey];
   const bottomIsInbound = legKey === 'west' || legKey === 'north';
   const inbound = bottomIsInbound ? alignedProfile.bottom : alignedProfile.top;
   const outbound = bottomIsInbound ? alignedProfile.top : alignedProfile.bottom;
 
+  const nextLanesIn = Math.max(1, inbound.lanes);
+  const nextLanesOut = Math.max(1, outbound.lanes);
+  const nextParkStrip = Math.max(0, inbound.parkStripWidth ?? 0, outbound.parkStripWidth ?? 0);
+
   const nextLeg: IntersectionLegConfig = {
     ...existingLeg,
-    lanesIn: Math.max(1, inbound.lanes),
-    lanesOut: Math.max(1, outbound.lanes),
+    lanesIn: nextLanesIn,
+    lanesOut: nextLanesOut,
     busLane: inbound.busLane,
     busRedPaint: inbound.busRedPaint,
     bikeLane: inbound.bikeLane,
     bikeGreenPaint: inbound.bikeGreenPaint,
-    sidewalkWidth: inbound.sidewalkWidth || outbound.sidewalkWidth || existingLeg.sidewalkWidth,
+    sidewalkWidth: inbound.sidewalkWidth ?? outbound.sidewalkWidth ?? existingLeg.sidewalkWidth,
+    parkStripWidth: nextParkStrip,
     multipurposeTrail: inbound.multipurposeTrail || outbound.multipurposeTrail,
     lightRail: alignedProfile.lightRail || alignedProfile.medianType === 'light_rail',
     medianType: alignedProfile.medianType,
     medianWidth: alignedProfile.medianWidth,
   };
 
-  return {
+  // Maintain straight-through receiving lane continuity across the intersection
+  const nextOpp: IntersectionLegConfig = existingOpp.enabled
+    ? {
+        ...existingOpp,
+        lanesOut: nextLanesIn,
+      }
+    : existingOpp;
+
+  const updated: RoadBlock = {
     ...block,
     legs: {
       west: block.legs?.west ?? geom.legs.west ?? defaultLeg(),
@@ -58,6 +78,7 @@ function applyProfileToIntersectionLeg(
       north: block.legs?.north ?? geom.legs.north ?? defaultLeg(1, 1),
       south: block.legs?.south ?? geom.legs.south ?? defaultLeg(1, 1),
       [legKey]: nextLeg,
+      [oppKey]: nextOpp,
     },
     profile: {
       ...block.profile,
@@ -65,6 +86,7 @@ function applyProfileToIntersectionLeg(
       speedLimit: alignedProfile.speedLimit,
     },
   };
+  return ensureIntersectionArmClearance(updated);
 }
 
 /**

@@ -1,4 +1,5 @@
 import type {
+  CrosswalkStyle,
   EntranceRampType,
   ExitRampType,
   RoadClass,
@@ -420,6 +421,70 @@ export function computeTtcMetrics(
     udotNotes,
   };
 }
+
+export interface CrosswalkStyleMeta {
+  id: CrosswalkStyle;
+  label: string;
+  shortLabel: string;
+  citation: string;
+}
+
+export const CROSSWALK_STYLE_CATALOG: CrosswalkStyleMeta[] = [
+  {
+    id: 'continental',
+    label: 'Continental (High-Visibility Bars)',
+    shortLabel: 'Continental',
+    citation: 'MUTCD 11th Ed. Fig. 3C-1',
+  },
+  {
+    id: 'ladder',
+    label: 'Ladder / UDOT Special Emphasis',
+    shortLabel: 'Ladder (UDOT)',
+    citation: 'UDOT DM 9.3 / MUTCD Fig. 3C-1',
+  },
+  {
+    id: 'parallel',
+    label: 'Standard Parallel Lines (12")',
+    shortLabel: 'Parallel',
+    citation: 'MUTCD 11th Ed. Sec. 3C.03',
+  },
+  {
+    id: 'zebra',
+    label: 'Diagonal Zebra (45° Bars)',
+    shortLabel: 'Diagonal Zebra',
+    citation: 'MUTCD 11th Ed. Fig. 3C-1',
+  },
+  {
+    id: 'bar_pairs',
+    label: 'Bar Pairs (High-Vis Wheel-Path Clear)',
+    shortLabel: 'Bar Pairs',
+    citation: 'MUTCD 11th Ed. Fig. 3C-1',
+  },
+  {
+    id: 'utah_school',
+    label: 'Utah School Crossing (Fluorescent YG)',
+    shortLabel: 'Utah School',
+    citation: 'Utah MUTCD Part 7',
+  },
+  {
+    id: 'raised_table',
+    label: 'Raised Crosswalk / Speed Table',
+    shortLabel: 'Raised Table',
+    citation: 'MUTCD Fig. 3B-30 / NACTO',
+  },
+  {
+    id: 'brick_aesthetic',
+    label: 'Stamped Brick / Paver (12" Borders)',
+    shortLabel: 'Brick / Paver',
+    citation: 'MUTCD Sec. 3C.03 Aesthetic',
+  },
+  {
+    id: 'bike_crossbike',
+    label: 'Pedestrian + Green Bike Crossbike',
+    shortLabel: 'Ped + Crossbike',
+    citation: 'MUTCD 11th Ed. Sec. 3H.06 / NACTO',
+  },
+];
 
 export const UDOT_CHECKLIST = [
   'Utah MUTCD (Rule R920-1) + FHWA 11th Ed.: 24" continental crosswalk bars spaced 24", 10 ft wide.',

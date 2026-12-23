@@ -120,6 +120,21 @@ export function renderCurveBlock(
         ),
       );
     }
+    if (side.parkStripBand) {
+      const rA = rAtY(side.parkStripBand.y0);
+      const rB = rAtY(side.parkStripBand.y1);
+      buckets.landscape.push(
+        wrap(
+          `${k}-pk-${side.sign}`,
+          <path
+            d={arcStripPath(cx, cy, Math.min(rA, rB), Math.max(rA, rB), a0, a1)}
+            fill={palette.parkStrip}
+            stroke={palette.curbLine}
+            strokeWidth={0.12}
+          />,
+        ),
+      );
+    }
     if (side.sidewalkBand) {
       const rA = rAtY(side.sidewalkBand.y0);
       const rB = rAtY(side.sidewalkBand.y1);

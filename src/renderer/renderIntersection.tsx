@@ -33,7 +33,8 @@ export function renderIntersectionBlock(
   const k = `int-${block.id}`;
 
   const curbW = MUTCD_LINE.curbGutterPanFt;
-  const maxSw = Math.max(westEdges.swW, eastEdges.swW, northEdges.swW, southEdges.swW, 6);
+  const maxSw = Math.max(westEdges.swW, eastEdges.swW, northEdges.swW, southEdges.swW, 0);
+  const maxPark = Math.max(westEdges.parkStripW, eastEdges.parkStripW, northEdges.parkStripW, southEdges.parkStripW, 0);
 
   const wrap = (key: string, node: React.ReactNode) => (
     <g key={key} transform={`translate(${block.x} ${block.y}) rotate(${block.rotation || 0})`}>
@@ -88,22 +89,25 @@ export function renderIntersectionBlock(
     buildLegSpec('south', southLeg, northLeg, nsAxis, southEdges, 270, boxS + 3),
   ];
 
-  // 1. Per-leg flared Sidewalk & Curb backing polygons + Center Box backing
+  // 1. Per-leg flared Sidewalk, Grass Park Strip (for utilities), & Curb backing polygons + Center Box backing
   const swShapes: React.ReactNode[] = [];
+  const parkShapes: React.ReactNode[] = [];
   const curbShapes: React.ReactNode[] = [];
   const asphShapes: React.ReactNode[] = [];
 
-  // Center box backing for sidewalk, curb, and asphalt
-  const boxPadSw = curbW + maxSw;
-  swShapes.push(
-    <rect
-      key="box-sw"
-      x={-(boxW + boxPadSw)}
-      y={-(boxN + boxPadSw)}
-      width={boxW + boxE + boxPadSw * 2}
-      height={boxN + boxS + boxPadSw * 2}
-    />,
-  );
+  // Center box backing for sidewalk (concrete corner pedestrian plaza), curb, and asphalt
+  const boxPadSw = curbW + maxPark + maxSw;
+  if (maxSw > 0 || maxPark > 0) {
+    swShapes.push(
+      <rect
+        key="box-sw"
+        x={-(boxW + boxPadSw)}
+        y={-(boxN + boxPadSw)}
+        width={boxW + boxE + boxPadSw * 2}
+        height={boxN + boxS + boxPadSw * 2}
+      />,
+    );
+  }
   curbShapes.push(
     <rect
       key="box-curb"
@@ -120,17 +124,41 @@ export function renderIntersectionBlock(
   for (const s of legSpecs) {
     if (!s.leg.enabled) continue;
     const xEnd = 0; // overlap cleanly into center box
-    const swPoly = buildFlaredLegPolygon(
-      s.xOuter,
-      xEnd,
-      s.edges.outEdge,
-      s.edges.inMidEdge,
-      s.edges.inBoxEdge,
-      s.rt.hasPocket,
-      s.rt.xTaperStart,
-      s.rt.xGapStart,
-      curbW + s.edges.swW,
-    );
+    const outerPad = curbW + s.edges.parkStripW + s.edges.swW;
+    if (s.edges.swW > 0 || s.edges.parkStripW > 0) {
+      const swPoly = buildFlaredLegPolygon(
+        s.xOuter,
+        xEnd,
+        s.edges.outEdge,
+        s.edges.inMidEdge,
+        s.edges.inBoxEdge,
+        s.rt.hasPocket,
+        s.rt.xTaperStart,
+        s.rt.xGapStart,
+        outerPad,
+      );
+      swShapes.push(<polygon key={`sw-${s.name}`} points={swPoly} transform={`rotate(${s.angle})`} />);
+    }
+
+    // Grass park strip between curb & outer sidewalk (stops cleanly at the concrete crosswalk/ADA ramp apron)
+    if (s.edges.parkStripW > 0.25) {
+      const parkEnd = Math.min(xEnd, s.xCrossBack - 0.6);
+      if (parkEnd > s.xOuter + 1) {
+        const parkPoly = buildFlaredLegPolygon(
+          s.xOuter,
+          parkEnd,
+          s.edges.outEdge,
+          s.edges.inMidEdge,
+          s.edges.inBoxEdge,
+          s.rt.hasPocket,
+          s.rt.xTaperStart,
+          s.rt.xGapStart,
+          curbW + s.edges.parkStripW,
+        );
+        parkShapes.push(<polygon key={`pk-${s.name}`} points={parkPoly} transform={`rotate(${s.angle})`} />);
+      }
+    }
+
     const curbPoly = buildFlaredLegPolygon(
       s.xOuter,
       xEnd,
@@ -154,7 +182,6 @@ export function renderIntersectionBlock(
       0,
     );
 
-    swShapes.push(<polygon key={`sw-${s.name}`} points={swPoly} transform={`rotate(${s.angle})`} />);
     curbShapes.push(<polygon key={`cb-${s.name}`} points={curbPoly} transform={`rotate(${s.angle})`} />);
     asphShapes.push(
       <polygon key={`as-${s.name}`} points={asphPoly} fill={palette.asphalt} transform={`rotate(${s.angle})`} />,
@@ -165,9 +192,16 @@ export function renderIntersectionBlock(
     wrap(
       `${k}-sw-base`,
       <g>
-        <g fill={palette.sidewalk} stroke={palette.curbLine} strokeWidth={0.18}>
-          {swShapes}
-        </g>
+        {swShapes.length > 0 && (
+          <g fill={palette.sidewalk} stroke={palette.curbLine} strokeWidth={0.18}>
+            {swShapes}
+          </g>
+        )}
+        {parkShapes.length > 0 && (
+          <g fill={palette.parkStrip} stroke={palette.curbLine} strokeWidth={0.14}>
+            {parkShapes}
+          </g>
+        )}
         <g fill={palette.curb} stroke={palette.curbLine} strokeWidth={0.16}>
           {curbShapes}
         </g>
@@ -916,9 +950,9 @@ export function renderIntersectionBlock(
       }
     }
 
-    // 4i. Inbound Stop Line (UDOT DM 9.2 Note F: 12" with marked crosswalk, 24" at school or unmarked)
+    // 4i. Inbound Stop Line (UDOT DM 9.2 Note F: 12" with marked crosswalk, 24" at school, raised table, or unmarked)
     const stopWidth =
-      leg.hasCrosswalk && leg.crosswalkStyle !== 'utah_school'
+      leg.hasCrosswalk && leg.crosswalkStyle !== 'utah_school' && leg.crosswalkStyle !== 'raised_table'
         ? MUTCD_LINE.stopBar12in
         : MUTCD_LINE.stopBar24in;
     const stopY0 = hasLeftPocket
