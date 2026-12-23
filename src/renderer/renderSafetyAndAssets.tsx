@@ -299,6 +299,177 @@ export function RoadsideAssetItem({
             </text>
           </g>
         );
+
+      case 'utility_manhole':
+        return (
+          <g>
+            <circle cx={0} cy={0} r={2.0} fill="#CBD5E1" stroke="#334155" strokeWidth={0.32} />
+            <circle cx={0} cy={0} r={1.35} fill="none" stroke="#475569" strokeWidth={0.2} strokeDasharray="0.9 0.7" />
+            <text x={0} y={0.2} textAnchor="middle" dominantBaseline="central" fill="#0F172A" fontSize={1.15} fontWeight={800} fontFamily="JetBrains Mono, monospace">
+              MH
+            </text>
+          </g>
+        );
+
+      case 'culvert_headwall':
+        return (
+          <g>
+            <rect x={-3.2} y={-1.4} width={6.4} height={2.8} fill="#94A3B8" stroke="#1E293B" strokeWidth={0.28} />
+            <line x1={-1.6} y1={-3.5} x2={-1.6} y2={3.5} stroke="#0EA5E9" strokeWidth={0.45} strokeDasharray="1.8 1.2" />
+            <line x1={1.6} y1={-3.5} x2={1.6} y2={3.5} stroke="#0EA5E9" strokeWidth={0.45} strokeDasharray="1.8 1.2" />
+          </g>
+        );
+
+      case 'streetlight_pole':
+        return (
+          <g>
+            <circle cx={0} cy={-6} r={12} fill="#FEF08A" opacity={0.18} />
+            <line x1={0} y1={0} x2={0} y2={-6.5} stroke="#64748B" strokeWidth={0.55} />
+            <ellipse cx={0} cy={-6.5} rx={1.5} ry={0.85} fill="#FEF08A" stroke="#1E293B" strokeWidth={0.24} />
+            <circle cx={0} cy={0} r={1.25} fill="#334155" stroke="#E2E8F0" strokeWidth={0.3} />
+          </g>
+        );
+
+      case 'its_vms_gantry':
+        return (
+          <g>
+            <line x1={-1.6} y1={-16} x2={-1.6} y2={16} stroke="#475569" strokeWidth={0.65} />
+            <line x1={1.6} y1={-16} x2={1.6} y2={16} stroke="#475569" strokeWidth={0.65} />
+            <rect x={-2.3} y={-11} width={4.6} height={22} fill="#0F172A" stroke="#94A3B8" strokeWidth={0.35} rx={0.4} />
+            <text x={0} y={0} textAnchor="middle" dominantBaseline="central" transform="rotate(-90)" fill="#FBBF24" fontSize={2.0} fontWeight={800} fontFamily="JetBrains Mono, monospace">
+              UDOT VMS / DMS
+            </text>
+            <circle cx={0} cy={-16} r={1.3} fill="#334155" stroke="#E2E8F0" strokeWidth={0.28} />
+            <circle cx={0} cy={16} r={1.3} fill="#334155" stroke="#E2E8F0" strokeWidth={0.28} />
+          </g>
+        );
+
+      case 'its_cctv_pole':
+        return (
+          <g>
+            <circle cx={0} cy={0} r={1.6} fill="#1E293B" stroke="#38BDF8" strokeWidth={0.38} />
+            <polygon points="1.4,-1.0 4.0,-2.0 4.0,2.0 1.4,1.0" fill="rgba(56,189,248,0.28)" stroke="#0284C7" strokeWidth={0.25} />
+            <text x={0} y={-2.5} textAnchor="middle" fill="#0369A1" fontSize={1.45} fontWeight={800} fontFamily="JetBrains Mono, monospace">
+              CCTV
+            </text>
+          </g>
+        );
+
+      case 'signal_cabinet':
+        return (
+          <g>
+            <rect x={-2.6} y={-1.9} width={5.2} height={3.8} fill="#CBD5E1" stroke="#1E293B" strokeWidth={0.32} rx={0.3} />
+            <line x1={-2.6} y1={0} x2={2.6} y2={0} stroke="#64748B" strokeWidth={0.2} />
+            <text x={0} y={0.2} textAnchor="middle" dominantBaseline="central" fill="#0F172A" fontSize={1.35} fontWeight={800} fontFamily="JetBrains Mono, monospace">
+              CTRL
+            </text>
+          </g>
+        );
+
+      case 'hawk_beacon':
+        return (
+          <g>
+            <line x1={0} y1={0} x2={0} y2={-9} stroke="#475569" strokeWidth={0.55} />
+            <rect x={-1.3} y={-7.5} width={2.6} height={4.4} fill="#18181B" stroke="#FACC15" strokeWidth={0.28} rx={0.3} />
+            <circle cx={-0.55} cy={-6.4} r={0.45} fill="#EF4444" />
+            <circle cx={0.55} cy={-6.4} r={0.45} fill="#EF4444" />
+            <circle cx={0} cy={-4.6} r={0.5} fill="#FACC15" />
+            <circle cx={0} cy={0} r={1.2} fill="#334155" stroke="#FFFFFF" strokeWidth={0.28} />
+          </g>
+        );
+
+      case 'sign_stop':
+        return (
+          <g>
+            <polygon points="-1.2,-2.8 1.2,-2.8 2.8,-1.2 2.8,1.2 1.2,2.8 -1.2,2.8 -2.8,1.2 -2.8,-1.2" fill="#DC2626" stroke="#FFFFFF" strokeWidth={0.35} />
+            <text x={0} y={0.15} textAnchor="middle" dominantBaseline="central" fill="#FFFFFF" fontSize={1.45} fontWeight={900} fontFamily="Inter, sans-serif">
+              STOP
+            </text>
+          </g>
+        );
+
+      case 'sign_yield':
+        return (
+          <g>
+            <polygon points="-2.8,-2.2 2.8,-2.2 0,2.8" fill="#FFFFFF" stroke="#DC2626" strokeWidth={0.65} />
+            <text x={0} y={-0.7} textAnchor="middle" dominantBaseline="central" fill="#DC2626" fontSize={1.1} fontWeight={900} fontFamily="Inter, sans-serif">
+              YIELD
+            </text>
+          </g>
+        );
+
+      case 'sign_speed_limit':
+        return (
+          <g>
+            <rect x={-2.2} y={-2.8} width={4.4} height={5.6} fill="#FFFFFF" stroke="#18181B" strokeWidth={0.32} rx={0.35} />
+            <text x={0} y={-1.2} textAnchor="middle" fill="#18181B" fontSize={0.95} fontWeight={800} fontFamily="Inter, sans-serif">
+              SPEED
+            </text>
+            <text x={0} y={1.4} textAnchor="middle" fill="#18181B" fontSize={2.1} fontWeight={900} fontFamily="Inter, sans-serif">
+              {asset.label.match(/\d+/)?.[0] ?? '35'}
+            </text>
+          </g>
+        );
+
+      case 'sign_one_way':
+        return (
+          <g>
+            <rect x={-3.6} y={-1.5} width={7.2} height={3.0} fill="#18181B" stroke="#FFFFFF" strokeWidth={0.25} rx={0.25} />
+            <polygon points="-2.5,-0.5 1.1,-0.5 1.1,-1.05 2.7,0 1.1,1.05 1.1,0.5 -2.5,0.5" fill="#FFFFFF" />
+          </g>
+        );
+
+      case 'sign_do_not_enter':
+        return (
+          <g>
+            <circle cx={0} cy={0} r={2.6} fill="#DC2626" stroke="#FFFFFF" strokeWidth={0.35} />
+            <rect x={-1.9} y={-0.55} width={3.8} height={1.1} fill="#FFFFFF" />
+          </g>
+        );
+
+      case 'sign_signal_ahead':
+      case 'sign_lane_ends':
+      case 'sign_merge':
+        return (
+          <g>
+            <polygon points="0,-3.2 3.2,0 0,3.2 -3.2,0" fill="#FACC15" stroke="#18181B" strokeWidth={0.3} />
+            <text x={0} y={0.15} textAnchor="middle" dominantBaseline="central" fill="#18181B" fontSize={1.15} fontWeight={900} fontFamily="Inter, sans-serif">
+              {asset.kind === 'sign_signal_ahead' ? 'SIG' : asset.kind === 'sign_merge' ? 'MRG' : 'ENDS'}
+            </text>
+          </g>
+        );
+
+      case 'sign_ped_crossing':
+        return (
+          <g>
+            <polygon points="0,-3.2 3.2,0 0,3.2 -3.2,0" fill="#D9F99D" stroke="#18181B" strokeWidth={0.3} />
+            <text x={0} y={0.15} textAnchor="middle" dominantBaseline="central" fill="#18181B" fontSize={1.25} fontWeight={900} fontFamily="Inter, sans-serif">
+              PED
+            </text>
+          </g>
+        );
+
+      case 'sign_exit_gantry':
+        return (
+          <g>
+            <line x1={0} y1={-15} x2={0} y2={15} stroke="#64748B" strokeWidth={0.75} />
+            <rect x={-2.4} y={-10} width={4.8} height={20} fill="#047857" stroke="#FFFFFF" strokeWidth={0.38} rx={0.4} />
+            <text x={0} y={0} textAnchor="middle" dominantBaseline="central" transform="rotate(-90)" fill="#FFFFFF" fontSize={1.9} fontWeight={800} fontFamily="Inter, sans-serif">
+              {asset.label.slice(0, 14).toUpperCase()}
+            </text>
+          </g>
+        );
+
+      case 'ttc_sign_lane_closed':
+      case 'ttc_sign_detour':
+        return (
+          <g>
+            <polygon points="0,-3.4 3.4,0 0,3.4 -3.4,0" fill="#F97316" stroke="#18181B" strokeWidth={0.3} />
+            <text x={0} y={0.2} textAnchor="middle" dominantBaseline="central" fill="#18181B" fontSize={1.2} fontWeight={900} fontFamily="Inter, sans-serif">
+              {asset.kind === 'ttc_sign_detour' ? 'DETOUR' : 'CLOSED'}
+            </text>
+          </g>
+        );
     }
   };
 

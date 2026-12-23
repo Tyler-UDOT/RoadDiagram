@@ -19,6 +19,7 @@ import type {
 } from '../types/road';
 import { createEmptyBuckets } from './layerTypes';
 import type { RenderContext } from './layerTypes';
+import { BomScheduleOverlay, CorridorFeaturesLayer } from './renderCorridorFeatures';
 import { renderCurveBlock } from './renderCurve';
 import { EngineeringOverlaysLayer } from './renderEngineeringOverlays';
 import { renderIntersectionBlock } from './renderIntersection';
@@ -570,11 +571,31 @@ function RoadMapSvgImpl({
         </g>
       )}
 
+      {/* PHASE 3 OPENROADS CORRIDOR FEATURES: Utilities, Lighting, R/W, Walls, Cut/Fill, 811 Conflicts */}
+      <CorridorFeaturesLayer
+        sheet={sheet}
+        blocks={blocks}
+        workZones={workZones}
+        uiScale={uiScale}
+      />
+
       {/* PHASE 2 ENGINEERING OVERLAYS: Corridor Centerline Stationing, DM 9.1 QA & AASHTO Swept Paths */}
       <EngineeringOverlaysLayer
         sheet={sheet}
         blocks={blocks}
         connections={connections}
+        uiScale={uiScale}
+      />
+
+      {/* PHASE 3 MATERIALS / DEVICE SCHEDULE (BOM) STAMP */}
+      <BomScheduleOverlay
+        sheet={sheet}
+        blocks={blocks}
+        workZones={workZones}
+        assets={assets}
+        viewBoxX={viewBoxX}
+        viewBoxY={viewBoxY}
+        viewBoxWidthFt={viewBoxWidthFt}
         uiScale={uiScale}
       />
 

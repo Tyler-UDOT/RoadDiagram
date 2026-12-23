@@ -77,6 +77,8 @@ export type LayerKey =
   | 'rail'
   | 'markings'
   | 'ramps'
+  | 'utilities'
+  | 'lighting'
   | 'assets'
   | 'workZones'
   | 'solution'
@@ -254,6 +256,47 @@ export interface RoadBlock {
   corridorName?: string;
   stationStartFt?: number;
   sweptPathCheck?: SweptPathConfig;
+
+  // Phase 3: OpenRoads Civil Suite (Subsurface Utilities, Lighting, ROW, Walls & Earthwork)
+  utilities?: UtilityRunConfig[];
+  lighting?: LightingConfig;
+  civilFeatures?: CivilCorridorFeatures;
+}
+
+export type UtilityKind = 'water' | 'storm' | 'sewer' | 'gas' | 'electric' | 'fiber_its';
+export type SueQualityLevel = 'QL-A' | 'QL-B' | 'QL-C' | 'QL-D';
+
+export interface UtilityRunConfig {
+  id: string;
+  kind: UtilityKind;
+  offsetFt: number; // signed lateral ft from road centerline (- = top/WB, + = bottom/EB)
+  label: string; // e.g. '8" WATER', '2" UDOT ITS'
+  sueLevel: SueQualityLevel;
+  depthFt?: number;
+  hasManholes?: boolean;
+}
+
+export type LightingLayout =
+  | 'none'
+  | 'curbside_staggered'
+  | 'curbside_opposite'
+  | 'median_double'
+  | 'high_mast';
+
+export interface LightingConfig {
+  layout: LightingLayout;
+  spacingFt: number; // default 120 urban / 200 freeway
+  showLightPools?: boolean;
+}
+
+export interface CivilCorridorFeatures {
+  showRowLines?: boolean;
+  rowOffsetFt?: number; // extra offset beyond outer sidewalk/shoulder (default 10 ft)
+  pueOffsetFt?: number; // Public Utility Easement inset from ROW (0 = off, default 10)
+  soundWallSide?: 'none' | 'top' | 'bottom' | 'both';
+  retainingWallSide?: 'none' | 'top' | 'bottom' | 'both';
+  cutFillSlopes?: 'none' | 'cut' | 'fill' | 'both';
+  culvertCount?: number; // 0..3 cross-road culverts
 }
 
 export type DesignVehicleId = 'none' | 'P' | 'BUS-40' | 'WB-67';
@@ -371,17 +414,37 @@ export type RoadsideAssetKind =
   | 'crash_cushion_sand'
   | 'crash_cushion_quadguard'
   | 'gore_delineators'
-  // Field inspection utility & transit assets
+  // Field inspection utility, lighting, ITS & transit assets
   | 'storm_inlet'
   | 'fire_hydrant'
   | 'aps_pushbutton'
   | 'bus_stop_shelter'
   | 'rail_crossing_gate'
   | 'utility_pole'
+  | 'utility_manhole'
+  | 'culvert_headwall'
+  | 'streetlight_pole'
+  | 'its_vms_gantry'
+  | 'its_cctv_pole'
+  | 'signal_cabinet'
+  | 'hawk_beacon'
+  // Permanent MUTCD Signing
+  | 'sign_stop'
+  | 'sign_yield'
+  | 'sign_speed_limit'
+  | 'sign_one_way'
+  | 'sign_do_not_enter'
+  | 'sign_signal_ahead'
+  | 'sign_lane_ends'
+  | 'sign_merge'
+  | 'sign_ped_crossing'
+  | 'sign_exit_gantry'
   // Instructor Solution Overlay TTC devices
   | 'ttc_cone_line'
   | 'ttc_arrow_board'
   | 'ttc_sign_rwa'
+  | 'ttc_sign_lane_closed'
+  | 'ttc_sign_detour'
   | 'ttc_temp_ramp'
   | 'ttc_barricade_t3'
   | 'ttc_flagger';
@@ -439,6 +502,9 @@ export interface SheetSettings {
   showSolutionOverlay: boolean;
   showDimensions: boolean;
   showEngineeringQa?: boolean;
+  showUtilities?: boolean;
+  showLighting?: boolean;
+  showBomTable?: boolean;
   layerVisibility?: Partial<Record<LayerKey, boolean>>;
 }
 

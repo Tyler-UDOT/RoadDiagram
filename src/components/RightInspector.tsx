@@ -1,4 +1,5 @@
 import { Bookmark, Eye, Plus, RotateCw, SlidersHorizontal, Trash2, Unlink } from 'lucide-react';
+import { APWA_UTILITY_META, createTypicalUtilitiesForBlock } from '../engine/corridorFeatures';
 import { computeCorridorStationing } from '../engine/corridorGraph';
 import { computeEffectiveSheetScale } from '../engine/scaleEngine';
 import { computeIntersectionSweptPath, DESIGN_VEHICLES } from '../engine/sweptPath';
@@ -17,6 +18,7 @@ import type {
   IntersectionLegConfig,
   IntersectionLegKey,
   LayerKey,
+  LightingLayout,
   MedianType,
   RampType,
   RoadBlock,
@@ -27,9 +29,12 @@ import type {
   SheetSettings,
   SideSpec,
   StandardsProfile,
+  SueQualityLevel,
+  UtilityKind,
   VisualStyle,
   WorkZoneOverlay,
 } from '../types/road';
+import { TypicalSectionPreview } from './TypicalSectionPreview';
 
 interface RightInspectorProps {
   sheet: SheetSettings;
@@ -48,6 +53,7 @@ interface RightInspectorProps {
   onUpdateConnection: (id: string, patch: Partial<Connection>) => void;
   onDeleteConnection: (id: string) => void;
   onUpdateWorkZone: (id: string, patch: Partial<WorkZoneOverlay>) => void;
+  onAutoBuildTtc: (wzId: string) => void;
   onDeleteWorkZone: (id: string) => void;
   onUpdateAsset: (id: string, patch: Partial<RoadsideAsset>) => void;
   onDeleteAsset: (id: string) => void;
@@ -101,7 +107,9 @@ const LAYER_LABELS: [LayerKey, string][] = [
   ['rail', 'TRAX Light Rail'],
   ['markings', 'MUTCD Stripes & Arrows'],
   ['ramps', 'Curb Ramps & DWS Pads'],
-  ['assets', 'Safety & Utility Stamps'],
+  ['utilities', 'APWA Subsurface Utilities'],
+  ['lighting', 'Roadway Lighting & Pools'],
+  ['assets', 'Safety, ITS & Sign Stamps'],
   ['workZones', 'Work Zone Boxes'],
   ['solution', 'Instructor TTC Solution'],
   ['dimensions', 'CAD Dimension Callouts'],
@@ -125,6 +133,7 @@ export function RightInspector({
   onUpdateConnection,
   onDeleteConnection,
   onUpdateWorkZone,
+  onAutoBuildTtc,
   onDeleteWorkZone,
   onUpdateAsset,
   onDeleteAsset,
@@ -338,6 +347,20 @@ export function RightInspector({
               <label className="insp-label">Rotation (°)</label>
               <input type="number" className="insp-input mono" step={15} value={selectedWz.rotation} onChange={(e) => onUpdateWorkZone(selectedWz.id, { rotation: Number(e.target.value) || 0 })} />
             </div>
+          </div>
+          <div className="insp-section">
+            <div className="insp-section-title">MUTCD Part 6 Automation</div>
+            <button
+              type="button"
+              className="btn primary"
+              style={{ width: '100%', justifyContent: 'center' }}
+              onClick={() => onAutoBuildTtc(selectedWz.id)}
+            >
+              ⚡ Auto-Build MUTCD TTC Setup
+            </button>
+            <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '6px 0 0', lineHeight: 1.4 }}>
+              Automatically places speed-based merging taper cones, buffer space, flashing arrow board, and A/B/C advance warning signs on the Instructor Solution Layer.
+            </p>
           </div>
           <button type="button" className="btn danger" onClick={() => onDeleteWorkZone(selectedWz.id)}>
             <Trash2 size={14} /> Delete Work Zone
@@ -613,6 +636,267 @@ export function RightInspector({
                   </>
                 )}
               </div>
+            );
+          })()}
+
+          {/* PHASE 3: LIVE TYPICAL CROSS-SECTION & OPENROADS CIVIL FEATURES (Straight / Corridor Blocks) */}
+          {!isIntersection && b.type !== 'roundabout' && b.type !== 'spui' && b.type !== 'cfi' && (() => {
+            const utils = b.utilities ?? [];
+            const hasTypical = utils.length > 0;
+            const light = b.lighting ?? { layout: 'none' as LightingLayout, spacingFt: b.profile.roadClass === 'freeway' ? 160 : 100, showLightPools: false };
+            const cf = b.civilFeatures ?? {};
+            const updateCf = (patch: Partial<typeof cf>) =>
+              onUpdateBlock(b.id, (p) => ({
+                ...p,
+                civilFeatures: { ...(p.civilFeatures ?? {}), ...patch },
+              }));
+            const updateLight = (patch: Partial<typeof light>) =>
+              onUpdateBlock(b.id, (p) => ({
+                ...p,
+                lighting: { ...light, ...patch },
+              }));
+            const addUtility = (kind: UtilityKind) => {
+              const meta = APWA_UTILITY_META[kind];
+              onUpdateBlock(b.id, (p) => ({
+                ...p,
+                utilities: [
+                  ...(p.utilities ?? []),
+                  {
+                    id: nextId('utl'),
+                    kind,
+                    offsetFt: 24,
+                    label: meta.defaultLabel,
+                    sueLevel: 'QL-B' as SueQualityLevel,
+                    depthFt: meta.defaultDepthFt,
+                    hasManholes: meta.hasManholes,
+                  },
+                ],
+              }));
+            };
+
+            return (
+              <>
+                <TypicalSectionPreview block={b} isEngineer={isEngineer} />
+
+                <div className="insp-section">
+                  <div className="insp-section-title">Utilities, Lighting &amp; Civil</div>
+
+                  {/* SIMPLE + ENGINEER: 1-Click Typical Utilities */}
+                  <Toggle
+                    label="Typical Subsurface Utilities (APWA)"
+                    checked={hasTypical}
+                    onChange={(v) =>
+                      onUpdateBlock(b.id, (p) => ({
+                        ...p,
+                        utilities: v ? createTypicalUtilitiesForBlock(p) : [],
+                      }))
+                    }
+                  />
+
+                  {/* ENGINEER MODE: Fine-grained APWA Utility Run Editor */}
+                  {isEngineer && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 4, marginBottom: 6 }}>
+                      {utils.map((u) => {
+                        const meta = APWA_UTILITY_META[u.kind];
+                        return (
+                          <div
+                            key={u.id}
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: '10px 1fr 48px 54px 20px',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '3px 4px',
+                              background: 'var(--surface-subtle)',
+                              borderRadius: 5,
+                            }}
+                          >
+                            <span style={{ width: 8, height: 8, borderRadius: 99, background: meta.color }} />
+                            <input
+                              className="insp-input"
+                              style={{ fontSize: 10.5, padding: '2px 4px' }}
+                              value={u.label}
+                              onChange={(e) =>
+                                onUpdateBlock(b.id, (p) => ({
+                                  ...p,
+                                  utilities: (p.utilities ?? []).map((x) =>
+                                    x.id === u.id ? { ...x, label: e.target.value } : x,
+                                  ),
+                                }))
+                              }
+                            />
+                            <input
+                              type="number"
+                              className="insp-input mono"
+                              style={{ fontSize: 10.5, padding: '2px 4px' }}
+                              title="Offset from centerline (ft)"
+                              value={u.offsetFt}
+                              onChange={(e) =>
+                                onUpdateBlock(b.id, (p) => ({
+                                  ...p,
+                                  utilities: (p.utilities ?? []).map((x) =>
+                                    x.id === u.id ? { ...x, offsetFt: Number(e.target.value) || 0 } : x,
+                                  ),
+                                }))
+                              }
+                            />
+                            <select
+                              className="insp-select"
+                              style={{ fontSize: 10, padding: '2px' }}
+                              value={u.sueLevel}
+                              onChange={(e) =>
+                                onUpdateBlock(b.id, (p) => ({
+                                  ...p,
+                                  utilities: (p.utilities ?? []).map((x) =>
+                                    x.id === u.id ? { ...x, sueLevel: e.target.value as SueQualityLevel } : x,
+                                  ),
+                                }))
+                              }
+                            >
+                              <option value="QL-A">QL-A</option>
+                              <option value="QL-B">QL-B</option>
+                              <option value="QL-C">QL-C</option>
+                              <option value="QL-D">QL-D</option>
+                            </select>
+                            <button
+                              type="button"
+                              className="btn sm danger"
+                              style={{ padding: 2, minWidth: 18 }}
+                              onClick={() =>
+                                onUpdateBlock(b.id, (p) => ({
+                                  ...p,
+                                  utilities: (p.utilities ?? []).filter((x) => x.id !== u.id),
+                                }))
+                              }
+                              title="Remove utility run"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        );
+                      })}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+                        {(['fiber_its', 'water', 'storm', 'sewer', 'gas', 'electric'] as UtilityKind[]).map((uk) => (
+                          <button
+                            key={uk}
+                            type="button"
+                            className="btn sm"
+                            style={{ fontSize: 10, padding: '2px 5px' }}
+                            onClick={() => addUtility(uk)}
+                          >
+                            + {APWA_UTILITY_META[uk].code}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SIMPLE + ENGINEER: Corridor Roadway Lighting */}
+                  <div className="insp-row">
+                    <span className="insp-label">Streetlights</span>
+                    <select
+                      className="insp-select"
+                      style={{ width: 132 }}
+                      value={light.layout}
+                      onChange={(e) => updateLight({ layout: e.target.value as LightingLayout })}
+                    >
+                      <option value="none">Off</option>
+                      <option value="curbside_staggered">Curbside Staggered</option>
+                      <option value="curbside_opposite">Curbside Opposite</option>
+                      <option value="median_double">Median Double-Arm</option>
+                      <option value="high_mast">High-Mast Freeway</option>
+                    </select>
+                  </div>
+                  {light.layout !== 'none' && (
+                    <>
+                      <Toggle
+                        label="Photometric Light Pools"
+                        checked={!!light.showLightPools}
+                        onChange={(v) => updateLight({ showLightPools: v })}
+                      />
+                      {isEngineer && (
+                        <div className="insp-row">
+                          <span className="insp-label">Pole Spacing (ft)</span>
+                          <input
+                            type="number"
+                            className="insp-input mono"
+                            style={{ width: 68 }}
+                            min={40}
+                            max={300}
+                            step={10}
+                            value={light.spacingFt}
+                            onChange={(e) => updateLight({ spacingFt: Math.max(40, Number(e.target.value) || 120) })}
+                          />
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* SIMPLE + ENGINEER: Sound Walls & R/W */}
+                  <div className="insp-row">
+                    <span className="insp-label">Sound / Noise Wall</span>
+                    <select
+                      className="insp-select"
+                      style={{ width: 112 }}
+                      value={cf.soundWallSide ?? 'none'}
+                      onChange={(e) => updateCf({ soundWallSide: e.target.value as 'none' | 'top' | 'bottom' | 'both' })}
+                    >
+                      <option value="none">None</option>
+                      <option value="top">Top Side</option>
+                      <option value="bottom">Bottom Side</option>
+                      <option value="both">Both Sides</option>
+                    </select>
+                  </div>
+
+                  <Toggle
+                    label="Right-of-Way (R/W) Lines"
+                    checked={!!cf.showRowLines}
+                    onChange={(v) => updateCf({ showRowLines: v, rowOffsetFt: cf.rowOffsetFt ?? 10, pueOffsetFt: v ? (cf.pueOffsetFt ?? 8) : 0 })}
+                  />
+
+                  {/* ENGINEER MODE: Retaining Walls, Cut/Fill Slope Ticks & Cross-Road Culverts */}
+                  {isEngineer && (
+                    <>
+                      <div className="insp-row">
+                        <span className="insp-label">Retaining Wall</span>
+                        <select
+                          className="insp-select"
+                          style={{ width: 112 }}
+                          value={cf.retainingWallSide ?? 'none'}
+                          onChange={(e) => updateCf({ retainingWallSide: e.target.value as 'none' | 'top' | 'bottom' | 'both' })}
+                        >
+                          <option value="none">None</option>
+                          <option value="top">Top Side</option>
+                          <option value="bottom">Bottom Side</option>
+                          <option value="both">Both Sides</option>
+                        </select>
+                      </div>
+                      <div className="insp-row">
+                        <span className="insp-label">Cut / Fill Slopes</span>
+                        <select
+                          className="insp-select"
+                          style={{ width: 112 }}
+                          value={cf.cutFillSlopes ?? 'none'}
+                          onChange={(e) => updateCf({ cutFillSlopes: e.target.value as 'none' | 'cut' | 'fill' | 'both' })}
+                        >
+                          <option value="none">None</option>
+                          <option value="fill">Fill Embankment</option>
+                          <option value="cut">Cut Slope</option>
+                        </select>
+                      </div>
+                      <div className="insp-row">
+                        <span className="insp-label">Cross-Road Culverts</span>
+                        <Stepper
+                          value={cf.culvertCount ?? 0}
+                          min={0}
+                          max={3}
+                          onChange={(n) => updateCf({ culvertCount: n })}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
             );
           })()}
 
@@ -1250,6 +1534,9 @@ export function RightInspector({
           <Toggle label="Graphic Scale Bar" checked={sheet.showScaleBar} onChange={(v) => onUpdateSheet({ showScaleBar: v })} />
           <Toggle label="Station Ticks (0+00…)" checked={sheet.showStationTicks} onChange={(v) => onUpdateSheet({ showStationTicks: v })} />
           <Toggle label="Engineering QA Overlay (DM 9.1)" checked={!!sheet.showEngineeringQa} onChange={(v) => onUpdateSheet({ showEngineeringQa: v })} />
+          <Toggle label="APWA Subsurface Utilities" checked={sheet.showUtilities !== false} onChange={(v) => onUpdateSheet({ showUtilities: v })} />
+          <Toggle label="Roadway Lighting Poles" checked={sheet.showLighting !== false} onChange={(v) => onUpdateSheet({ showLighting: v })} />
+          <Toggle label="Materials / BOM Schedule Table" checked={!!sheet.showBomTable} onChange={(v) => onUpdateSheet({ showBomTable: v })} />
           <Toggle label="Scenario Title Block" checked={sheet.showTitleBlock} onChange={(v) => onUpdateSheet({ showTitleBlock: v })} />
           <Toggle label="Work Zone Overlays" checked={sheet.showWorkZones} onChange={(v) => onUpdateSheet({ showWorkZones: v })} />
         </div>

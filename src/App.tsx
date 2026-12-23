@@ -8,6 +8,7 @@ import { GettingStartedModal } from './components/GettingStartedModal';
 import { LeftPalette } from './components/LeftPalette';
 import { RightInspector } from './components/RightInspector';
 import { TopBar } from './components/TopBar';
+import { generateMutcdTtcSetup, snapAssetToNearestRoadside } from './engine/autoTtc';
 import { spawnExtensionFromPort } from './engine/corridorBuilder';
 import type { PortExtensionOptionId } from './engine/corridorBuilder';
 import { propagateLinkedSync, syncEntireCorridor } from './engine/corridorGraph';
@@ -619,11 +620,11 @@ export function App() {
   const handleAddAsset = useCallback(
     (kind: RoadsideAssetKind, dropWorld?: { x: number; y: number }) => {
       const eff = computeEffectiveSheetScale(project.sheet, project.blocks, project.workZones, assets, dimensions);
-      const ast = createRoadsideAsset(
-        kind,
-        dropWorld?.x ?? eff.viewBoxX + eff.viewBoxWidthFt / 2,
-        dropWorld?.y ?? eff.viewBoxY + eff.viewBoxHeightFt / 2,
-      );
+      const rawX = dropWorld?.x ?? eff.viewBoxX + eff.viewBoxWidthFt / 2;
+      const rawY = dropWorld?.y ?? eff.viewBoxY + eff.viewBoxHeightFt / 2;
+      const snapped = snapAssetToNearestRoadside(project.blocks, rawX, rawY, kind);
+      const ast = createRoadsideAsset(kind, snapped.x, snapped.y);
+      ast.rotation = snapped.rotation;
       commitProject({
         ...project,
         sheet: {
@@ -634,9 +635,30 @@ export function App() {
         assets: [...assets, ast],
       });
       setSelection({ type: 'asset', id: ast.id });
-      notify(`Placed ${ast.label}${ast.isSolutionDevice ? ' (Solution Layer)' : ''}`);
+      notify(
+        `Placed ${ast.label}${snapped.snapped ? ' (snapped facing traffic)' : ''}${ast.isSolutionDevice ? ' · Solution Layer' : ''}`,
+      );
     },
     [project, assets, dimensions, commitProject, notify],
+  );
+
+  const handleAutoBuildTtc = useCallback(
+    (wzId: string) => {
+      const wz = project.workZones.find((w) => w.id === wzId);
+      if (!wz) return;
+      const gen = generateMutcdTtcSetup(wz, project.blocks);
+      commitProject({
+        ...project,
+        sheet: {
+          ...project.sheet,
+          showRoadsideAssets: true,
+          showSolutionOverlay: true,
+        },
+        assets: [...assets, ...gen.assets],
+      });
+      notify(gen.summary);
+    },
+    [project, assets, commitProject, notify],
   );
 
   const handleCanvasWorldClick = useCallback(
@@ -961,6 +983,9 @@ export function App() {
         <LeftPalette
           uiMode={project.sheet.uiMode}
           dimToolActive={dimToolActive}
+          blocks={project.blocks}
+          workZones={project.workZones}
+          assets={assets}
           customBlocks={customBlocks}
           complianceFindings={complianceFindings}
           onToggleDimTool={() => {
@@ -1040,6 +1065,7 @@ export function App() {
           onUpdateConnection={handleUpdateConnection}
           onDeleteConnection={handleDeleteConnection}
           onUpdateWorkZone={handleUpdateWorkZone}
+          onAutoBuildTtc={handleAutoBuildTtc}
           onDeleteWorkZone={handleDeleteWorkZone}
           onUpdateAsset={handleUpdateAsset}
           onDeleteAsset={handleDeleteAsset}
