@@ -1,4 +1,5 @@
 import { Bookmark, Eye, Plus, RotateCw, SlidersHorizontal, Trash2, Unlink } from 'lucide-react';
+import { useState } from 'react';
 import { APWA_UTILITY_META, createTypicalUtilitiesForBlock } from '../engine/corridorFeatures';
 import { computeCorridorStationing } from '../engine/corridorGraph';
 import { computeEffectiveSheetScale } from '../engine/scaleEngine';
@@ -140,6 +141,7 @@ export function RightInspector({
   onUpdateDimension,
   onDeleteDimension,
 }: RightInspectorProps) {
+  const [blockTab, setBlockTab] = useState<'geometry' | 'civil' | 'corridor' | 'details'>('geometry');
   const isEngineer = sheet.uiMode === 'engineer';
   const selectedBlock = selection?.type === 'block' ? blocks.find((b) => b.id === selection.id) : null;
   const selectedConn = selection?.type === 'connection' ? connections.find((c) => c.id === selection.id) : null;
@@ -406,9 +408,38 @@ export function RightInspector({
           <span className="panel-header-tag">{b.type.replace(/_/g, ' ')}</span>
         </div>
 
+        <div className="inspector-subtabs" role="tablist" aria-label="Block inspector sections">
+          {(
+            [
+              ['geometry', 'Geometry'],
+              ['civil', 'Civil'],
+              ['corridor', 'Corridor'],
+              ['details', 'Details'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={blockTab === id}
+              className={`inspector-subtab ${blockTab === id ? 'active' : ''}`}
+              onClick={() => setBlockTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         <div className="panel-scroll">
+          {blockTab === 'geometry' &&
+            !isIntersection &&
+            b.type !== 'roundabout' &&
+            b.type !== 'spui' &&
+            b.type !== 'cfi' && <TypicalSectionPreview block={b} isEngineer={isEngineer} />}
+
           {/* General Geometry */}
-          <div className="insp-section">
+          {blockTab === 'geometry' && (
+            <div className="insp-section">
             <div className="insp-section-title">
               <span>Block Geometry</span>
               <button type="button" className="btn sm" onClick={() => onSaveCustomBlock(b.id)} title="Save to My Agency Blocks">
@@ -495,13 +526,15 @@ export function RightInspector({
               </button>
             </div>
             <Toggle label="Compression Break Marks (//)" checked={!!b.showBreakMarks} onChange={(v) => onUpdateBlock(b.id, (p) => ({ ...p, showBreakMarks: v }))} />
-          </div>
+            </div>
+          )}
 
           {/* PHASE 2: CORRIDOR & STATIONING */}
-          {(() => {
+          {blockTab === 'corridor' && (() => {
             const staMap = computeCorridorStationing(blocks, connections);
             const sta = staMap.get(b.id);
-            const hasLinks = connections.some((c) => c.fromBlockId === b.id || c.toBlockId === b.id);
+            const linkedEdges = connections.filter((c) => c.fromBlockId === b.id || c.toBlockId === b.id);
+            const hasLinks = linkedEdges.length > 0;
             const isRoot = !connections.some((c) => c.toBlockId === b.id);
             return (
               <div className="insp-section">
@@ -555,12 +588,32 @@ export function RightInspector({
                     </button>
                   )}
                 </div>
+                {hasLinks && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
+                    {linkedEdges.map((c) => {
+                      const portName = c.fromBlockId === b.id ? c.fromPortId : c.toPortId;
+                      const isLinked = c.syncMode === 'linked';
+                      return (
+                        <div key={c.id} className="insp-row" style={{ background: 'var(--surface-subtle)', padding: '4px 6px', borderRadius: 6 }}>
+                          <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase' }}>{portName} Joint</span>
+                          <button
+                            type="button"
+                            className={`btn sm ${isLinked ? 'primary' : ''}`}
+                            onClick={() => onUpdateConnection(c.id, { syncMode: isLinked ? 'independent' : 'linked', customLengthFt: isLinked ? c.customLengthFt : undefined })}
+                          >
+                            {isLinked ? 'Linked Flush' : 'Independent'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })()}
 
           {/* PHASE 2: AASHTO SWEPT-PATH TURNING CHECK (Intersections) */}
-          {(b.type === 'intersection_4way' || b.type === 'intersection_t') && (() => {
+          {blockTab === 'corridor' && (b.type === 'intersection_4way' || b.type === 'intersection_t') && (() => {
             const sp = b.sweptPathCheck ?? { vehicle: 'none' as DesignVehicleId, leg: 'west' as IntersectionLegKey, movement: 'right' as const };
             const activeResult =
               sp.vehicle !== 'none'
@@ -640,7 +693,26 @@ export function RightInspector({
           })()}
 
           {/* PHASE 3: LIVE TYPICAL CROSS-SECTION & OPENROADS CIVIL FEATURES (Straight / Corridor Blocks) */}
-          {!isIntersection && b.type !== 'roundabout' && b.type !== 'spui' && b.type !== 'cfi' && (() => {
+          {blockTab === 'civil' && (isIntersection || b.type === 'roundabout' || b.type === 'spui' || b.type === 'cfi') && (
+            <div className="insp-section">
+              <div className="insp-section-title">Junction Civil &amp; Overlays</div>
+              <p style={{ fontSize: 11.5, color: 'var(--text-muted)', margin: '0 0 8px', lineHeight: 1.45 }}>
+                Extend roads off this junction using the blue <strong>+</strong> port buttons to add subsurface utilities, auto-spaced streetlights, sound walls, and R/W lines along each approach corridor.
+              </p>
+              <Toggle
+                label="Engineering QA Overlay (DM 9.1)"
+                checked={!!sheet.showEngineeringQa}
+                onChange={(v) => onUpdateSheet({ showEngineeringQa: v })}
+              />
+              <Toggle
+                label="Materials / BOM Schedule Table"
+                checked={!!sheet.showBomTable}
+                onChange={(v) => onUpdateSheet({ showBomTable: v })}
+              />
+            </div>
+          )}
+
+          {blockTab === 'civil' && !isIntersection && b.type !== 'roundabout' && b.type !== 'spui' && b.type !== 'cfi' && (() => {
             const utils = b.utilities ?? [];
             const hasTypical = utils.length > 0;
             const light = b.lighting ?? { layout: 'none' as LightingLayout, spacingFt: b.profile.roadClass === 'freeway' ? 160 : 100, showLightPools: false };
@@ -901,6 +973,8 @@ export function RightInspector({
           })()}
 
           {/* RIVER BRIDGE CONTROLS */}
+          {blockTab === 'geometry' && (
+            <>
           {b.type === 'bridge_river' && (
             <div className="insp-section">
               <div className="insp-section-title">Bridge &amp; River Crossing</div>
@@ -1253,8 +1327,24 @@ export function RightInspector({
               )}
             </>
           )}
+            </>
+          )}
 
-          {/* TRADITIONAL RIGHT-SIDE BUS STOPS (NON-BUS-LANE STREETS) */}
+          {/* TRADITIONAL RIGHT-SIDE BUS STOPS & DRIVEWAYS (Details Tab) */}
+          {blockTab === 'details' && (
+            <>
+              {b.type !== 'urban_street' && (
+                <div className="insp-section">
+                  <div className="insp-section-title">Block Details &amp; Template</div>
+                  <Toggle label="Compression Break Marks (//)" checked={!!b.showBreakMarks} onChange={(v) => onUpdateBlock(b.id, (p) => ({ ...p, showBreakMarks: v }))} />
+                  <div className="insp-row" style={{ marginTop: 4 }}>
+                    <span className="insp-label">Save to My Blocks</span>
+                    <button type="button" className="btn sm" onClick={() => onSaveCustomBlock(b.id)}>
+                      <Bookmark size={11} /> Save Template
+                    </button>
+                  </div>
+                </div>
+              )}
           {b.type === 'urban_street' && (
             <div className="insp-section">
               <div className="insp-section-title">
@@ -1333,9 +1423,11 @@ export function RightInspector({
               ))}
             </div>
           )}
+            </>
+          )}
 
           {/* INTERSECTION CONTROLS (Skew Angle + Per-Leg Turn Lanes + Curb Ramps) */}
-          {isIntersection && b.legs && (
+          {blockTab === 'geometry' && isIntersection && b.legs && (
             <>
               <div className="insp-section">
                 <div className="insp-section-title">Pedestrian Ramps, DWS &amp; Skew</div>

@@ -5,6 +5,7 @@ import type {
   WorkZoneOverlay,
 } from '../types/road';
 import { computeCrossSectionLayout } from './crossSection';
+import { getCurveExitLocal } from './ports';
 
 export interface ApwaUtilityMeta {
   kind: UtilityKind;
@@ -337,3 +338,130 @@ export function computeBlockLightingPoles(block: RoadBlock): LightingPoleLocal[]
 
   return poles;
 }
+
+export interface CurveOffsetArc {
+  d: string;
+  midX: number;
+  midY: number;
+  midTangentDeg: number;
+  radiusEff: number;
+}
+
+/**
+ * Samples an exact SVG circular arc path at signed lateral offset `offsetFt`
+ * (+ = bottom/right of heading, - = top/left of heading) along a `'curve'` block.
+ * Enables utilities, lighting, sound/retaining walls, and R/W lines to follow horizontal curves smoothly!
+ */
+export function buildCurveOffsetArcPath(block: RoadBlock, offsetFt: number): CurveOffsetArc | null {
+  if (block.type !== 'curve') return null;
+  const c = getCurveExitLocal(block);
+  const rEff = Math.max(8, c.radius - c.dir * offsetFt);
+  const cy = c.dir * c.radius;
+  const halfSweep = c.sweepRad / 2;
+  const startAngle = c.dir === 1 ? -Math.PI / 2 - halfSweep : Math.PI / 2 + halfSweep;
+  const endAngle = c.dir === 1 ? -Math.PI / 2 + halfSweep : Math.PI / 2 - halfSweep;
+  const midAngle = (startAngle + endAngle) / 2;
+
+  const x0 = rEff * Math.cos(startAngle);
+  const y0 = cy + rEff * Math.sin(startAngle);
+  const x1 = rEff * Math.cos(endAngle);
+  const y1 = cy + rEff * Math.sin(endAngle);
+  const midX = rEff * Math.cos(midAngle);
+  const midY = cy + rEff * Math.sin(midAngle);
+  const sweepFlag = c.dir === 1 ? 1 : 0;
+
+  return {
+    d: `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${rEff.toFixed(2)} ${rEff.toFixed(2)} 0 0 ${sweepFlag} ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+    midX,
+    midY,
+    midTangentDeg: 0,
+    radiusEff: rEff,
+  };
+}
+
+export interface CurvedLightingPole {
+  x: number;
+  y: number;
+  armEndX: number;
+  armEndY: number;
+  poolRadiusFt: number;
+  isDoubleArm: boolean;
+  arm2EndX?: number;
+  arm2EndY?: number;
+  isHighMast: boolean;
+}
+
+/**
+ * Computes auto-spaced lighting poles arranged radially along a `'curve'` block's arc.
+ */
+export function computeCurvedLightingPoles(block: RoadBlock): CurvedLightingPole[] {
+  const cfg = block.lighting;
+  if (block.type !== 'curve' || !cfg || cfg.layout === 'none') return [];
+  const c = getCurveExitLocal(block);
+  const lay = computeCrossSectionLayout(block.profile);
+  const arcLen = Math.max(20, c.radius * c.sweepRad);
+  const spacing = Math.max(40, Math.min(300, cfg.spacingFt || 110));
+  const visualStep = Math.min(spacing, Math.max(34, Math.min(spacing * 0.55, arcLen * 0.45)));
+  const count = Math.max(1, Math.floor(arcLen / visualStep));
+
+  const cy = c.dir * c.radius;
+  const halfSweep = c.sweepRad / 2;
+  const startAngle = c.dir === 1 ? -Math.PI / 2 - halfSweep : Math.PI / 2 + halfSweep;
+  const endAngle = c.dir === 1 ? -Math.PI / 2 + halfSweep : Math.PI / 2 - halfSweep;
+
+  const ptAt = (ang: number, offsetFt: number) => {
+    const r = Math.max(8, c.radius - c.dir * offsetFt);
+    return { x: r * Math.cos(ang), y: cy + r * Math.sin(ang) };
+  };
+
+  const poles: CurvedLightingPole[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
+    const ang = startAngle + (endAngle - startAngle) * t;
+
+    if (cfg.layout === 'median_double') {
+      const p = ptAt(ang, 0);
+      const a1 = ptAt(ang, -7);
+      const a2 = ptAt(ang, 7);
+      poles.push({
+        x: p.x,
+        y: p.y,
+        armEndX: a1.x,
+        armEndY: a1.y,
+        arm2EndX: a2.x,
+        arm2EndY: a2.y,
+        poolRadiusFt: 24,
+        isDoubleArm: true,
+        isHighMast: false,
+      });
+    } else if (cfg.layout === 'high_mast') {
+      const off = i % 2 === 0 ? lay.asphaltBottom + 9 : lay.asphaltTop - 9;
+      const p = ptAt(ang, off);
+      poles.push({
+        x: p.x,
+        y: p.y,
+        armEndX: p.x,
+        armEndY: p.y,
+        poolRadiusFt: 44,
+        isDoubleArm: false,
+        isHighMast: true,
+      });
+    } else if (cfg.layout === 'curbside_opposite') {
+      const pT = ptAt(ang, lay.asphaltTop - 3.5);
+      const eT = ptAt(ang, lay.asphaltTop + 4.5);
+      const pB = ptAt(ang, lay.asphaltBottom + 3.5);
+      const eB = ptAt(ang, lay.asphaltBottom - 4.5);
+      poles.push(
+        { x: pT.x, y: pT.y, armEndX: eT.x, armEndY: eT.y, poolRadiusFt: 20, isDoubleArm: false, isHighMast: false },
+        { x: pB.x, y: pB.y, armEndX: eB.x, armEndY: eB.y, poolRadiusFt: 20, isDoubleArm: false, isHighMast: false },
+      );
+    } else {
+      const isBot = i % 2 === 0;
+      const p = ptAt(ang, isBot ? lay.asphaltBottom + 3.5 : lay.asphaltTop - 3.5);
+      const e = ptAt(ang, isBot ? lay.asphaltBottom - 4.5 : lay.asphaltTop + 4.5);
+      poles.push({ x: p.x, y: p.y, armEndX: e.x, armEndY: e.y, poolRadiusFt: 20, isDoubleArm: false, isHighMast: false });
+    }
+  }
+  return poles;
+}
+

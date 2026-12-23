@@ -61,6 +61,7 @@ interface CanvasViewportProps {
     worldY: number,
   ) => void;
   onFitRequestRef?: React.MutableRefObject<(() => void) | null>;
+  quickActionBar?: React.ReactNode;
 }
 
 const BASE_PX_PER_INCH = 16;
@@ -95,6 +96,7 @@ export function CanvasViewport({
   onDeleteBlock,
   onDropPaletteItem,
   onFitRequestRef,
+  quickActionBar,
 }: CanvasViewportProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(0.72);
@@ -608,6 +610,7 @@ export function CanvasViewport({
         }
       }}
     >
+      {quickActionBar}
       {/* Real-Life Scale Overflow Action Banner */}
       {sheet.scaleMode === 'real_life' && !eff.fitsOnSheet && (
         <div

@@ -1,5 +1,10 @@
 import type { RoadBlock, RoadsideAsset, WorkZoneOverlay } from '../types/road';
-import { APWA_UTILITY_META, computeBlockLightingPoles, detectUtilityConflicts } from './corridorFeatures';
+import {
+  APWA_UTILITY_META,
+  computeBlockLightingPoles,
+  computeCurvedLightingPoles,
+  detectUtilityConflicts,
+} from './corridorFeatures';
 
 export interface QuantityRow {
   id: string;
@@ -47,8 +52,8 @@ export function computeQuantityTakeoff(
   for (const b of blocks) {
     const lenFt = b.realLengthFt ?? b.length;
 
-    // Auto-spaced Lighting Poles
-    const poles = computeBlockLightingPoles(b);
+    // Auto-spaced Lighting Poles (straight & curved corridors)
+    const poles = b.type === 'curve' ? computeCurvedLightingPoles(b) : computeBlockLightingPoles(b);
     if (poles.length > 0 && b.lighting) {
       const label =
         b.lighting.layout === 'high_mast'

@@ -1,3 +1,5 @@
+import { detectUtilityConflicts } from '../engine/corridorFeatures';
+import { getPortById } from '../engine/ports';
 import { computeEffectiveSheetScale } from '../engine/scaleEngine';
 import type { Connection, ProjectState, RoadBlock } from '../types/road';
 
@@ -11,12 +13,26 @@ export interface ComplianceFinding {
 }
 
 /**
+ * Computes AASHTO Green Book (Table 3-7) minimum horizontal curve radius (ft)
+ * for a given design speed (mph) and superelevation rate `eMax` (0.06 urban/rural, 0.08 freeway).
+ * Formula: R_min = V² / (15 * (e_max + f_max)).
+ */
+export function computeAashtoMinCurveRadiusFt(speedMph: number, roadClass: RoadBlock['profile']['roadClass']): number {
+  const v = Math.max(15, Math.min(80, speedMph || 35));
+  const eMax = roadClass === 'freeway' ? 0.08 : 0.06;
+  // AASHTO Green Book side friction factor f_max decreases with speed (0.17 at 25 mph -> 0.10 at 70 mph)
+  const fMax = Math.max(0.08, Math.min(0.20, 0.21 - (v - 15) * 0.002));
+  return Math.round((v * v) / (15 * (eMax + fMax)));
+}
+
+/**
  * Live UDOT / Utah MUTCD / AASHTO Green Book / PROWAG non-blocking engineering audit.
  */
 export function runUdotComplianceCheck(project: ProjectState): ComplianceFinding[] {
   const findings: ComplianceFinding[] = [];
   const { sheet, blocks, connections, workZones } = project;
-  const eff = computeEffectiveSheetScale(sheet, blocks, workZones, project.assets ?? [], project.dimensions ?? []);
+  const assets = project.assets ?? [];
+  const eff = computeEffectiveSheetScale(sheet, blocks, workZones, assets, project.dimensions ?? []);
 
   if (sheet.scaleMode === 'real_life' && !eff.fitsOnSheet) {
     findings.push({
@@ -66,6 +82,22 @@ export function runUdotComplianceCheck(project: ProjectState): ComplianceFinding
         detail: 'UDOT Standard Drawing BA 5B2 requires at least a 16 ft median width for high-tension cable barrier deflection.',
         citation: 'UDOT Standard Drawing BA 5B2',
       });
+    }
+
+    // Phase 5: AASHTO Green Book Table 3-7 Minimum Horizontal Curve Radius check
+    if (b.type === 'curve') {
+      const rActual = b.curveRadiusFt ?? 78;
+      const rMin = computeAashtoMinCurveRadiusFt(b.profile.speedLimit, b.profile.roadClass);
+      if (rActual < rMin) {
+        findings.push({
+          id: `curve-r-${b.id}`,
+          level: 'warn',
+          blockId: b.id,
+          title: `${b.label}: Curve radius (${rActual}') < AASHTO min (${rMin}')`,
+          detail: `At ${b.profile.speedLimit} mph, AASHTO Green Book Table 3-7 recommends R_min ≥ ${rMin} ft (e_max=${b.profile.roadClass === 'freeway' ? '8%' : '6%'}). Increase curve radius or post advisory speed plaque.`,
+          citation: 'AASHTO Green Book Table 3-7',
+        });
+      }
     }
 
     // Rural highway rumble strips
@@ -121,7 +153,34 @@ export function runUdotComplianceCheck(project: ProjectState): ComplianceFinding
     }
   }
 
-  // Check for high-speed lane-drop connections without merge arrows (UDOT DM 3.1 Note C >= 45 mph)
+  // Phase 5: Utah Blue Stakes 811 Subsurface Utility Conflict findings
+  const conflicts = detectUtilityConflicts(blocks, workZones);
+  for (const c of conflicts) {
+    findings.push({
+      id: c.id,
+      level: 'warn',
+      blockId: c.blockId,
+      title: `Blue Stakes 811 Conflict: ${c.utility.label}`,
+      detail: `Work zone overlaps buried ${c.utility.label} (${c.utility.sueLevel}). Call 811 and pothole prior to excavation.`,
+      citation: 'Utah Blue Stakes 811 / ASCE 38 SUE',
+    });
+  }
+
+  // Phase 5: High-speed work zone Stopping Sight Distance (SSD) TTC check
+  const hasHighSpeedRoad = blocks.some((b) => b.profile.speedLimit >= 55);
+  const hasTtcDevices = assets.some((a) => a.isSolutionDevice);
+  if (hasHighSpeedRoad && workZones.some((w) => w.kind === 'lane_closure') && !hasTtcDevices) {
+    findings.push({
+      id: 'wz-ssd-ttc',
+      level: 'info',
+      title: 'High-speed lane closure missing TTC taper/buffer',
+      detail: 'Select the work zone and click "Auto-Build MUTCD TTC Setup" to generate speed-based merging taper, SSD buffer space, and A/B/C advance warning signs.',
+      citation: 'MUTCD Table 6C-1 & 6C-2 (AASHTO SSD)',
+    });
+  }
+
+  // Check connections: merge arrows + linked seam continuity invariant (< 0.05 ft)
+  const blockMap = new Map<string, RoadBlock>(blocks.map((b) => [b.id, b]));
   for (const c of connections as Connection[]) {
     if (c.spec.kind === 'lane_drop' && !c.showMergeArrows) {
       findings.push({
@@ -132,6 +191,21 @@ export function runUdotComplianceCheck(project: ProjectState): ComplianceFinding
         citation: 'UDOT DM 3.1 Note C / MUTCD Fig. 3B-14',
       });
     }
+    if (c.syncMode === 'linked') {
+      const bA = blockMap.get(c.fromBlockId);
+      const bB = blockMap.get(c.toBlockId);
+      const pA = bA ? getPortById(bA, c.fromPortId) : undefined;
+      const pB = bB ? getPortById(bB, c.toPortId) : undefined;
+      if (pA && pB && Math.hypot(pA.x - pB.x, pA.y - pB.y) > 0.25 && c.spec.kind === 'flush') {
+        findings.push({
+          id: `seam-gap-${c.id}`,
+          level: 'warn',
+          title: 'Linked joint gap detected',
+          detail: `Connected ports (${c.fromPortId} ↔ ${c.toPortId}) are separated by ${Math.hypot(pA.x - pB.x, pA.y - pB.y).toFixed(1)} ft. Use "Sync Corridor" to snap 0.0 ft flush.`,
+          citation: 'UDOT DM 9.1 Continuity Audit',
+        });
+      }
+    }
   }
 
   if (findings.length === 0) {
@@ -139,7 +213,7 @@ export function runUdotComplianceCheck(project: ProjectState): ComplianceFinding
       id: 'all-clear',
       level: 'info',
       title: 'UDOT / MUTCD Checks Clear',
-      detail: 'All active blocks satisfy UDOT lane-width, DWS, and marking guidelines.',
+      detail: 'All active blocks satisfy UDOT lane-width, curve radius, 811 utility, DWS, and marking guidelines.',
       citation: 'Utah MUTCD / AASHTO Green Book / PROWAG',
     });
   }
@@ -150,3 +224,4 @@ export function runUdotComplianceCheck(project: ProjectState): ComplianceFinding
 export function getBlockDisplayTitle(block: RoadBlock): string {
   return block.label || block.type.replace(/_/g, ' ');
 }
+

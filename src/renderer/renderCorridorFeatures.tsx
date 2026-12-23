@@ -1,6 +1,8 @@
 import {
   APWA_UTILITY_META,
+  buildCurveOffsetArcPath,
   computeBlockLightingPoles,
+  computeCurvedLightingPoles,
   detectUtilityConflicts,
 } from '../engine/corridorFeatures';
 import { computeCrossSectionLayout } from '../engine/crossSection';
@@ -8,7 +10,7 @@ import { computeQuantityTakeoff } from '../engine/quantityTakeoff';
 import type { RoadBlock, RoadsideAsset, SheetSettings, WorkZoneOverlay } from '../types/road';
 
 /**
- * Renders OpenRoads-grade corridor features across all blocks:
+ * Renders OpenRoads-grade corridor features across all straight & curved blocks:
  *  - Right-of-Way (R/W) & Public Utility Easement (PUE) boundary lines
  *  - Cut / Fill embankment slope hatch ticks (OpenRoads tadpole ticks)
  *  - Acoustic Sound / Noise Walls, Retaining Walls & Cross-Road Culverts
@@ -36,13 +38,170 @@ export function CorridorFeaturesLayer({
   return (
     <g id="layer-corridor-civil-features" pointerEvents="none">
       {blocks.map((block) => {
+        // PHASE 5: Curved-Corridor OpenRoads Support (Utilities, Lighting, Sound/Retaining Walls, R/W)
+        if (block.type === 'curve') {
+          const lay = computeCrossSectionLayout(block.profile);
+          const cf = block.civilFeatures;
+          const utils = showUtilities ? block.utilities ?? [] : [];
+          const poles = showLighting ? computeCurvedLightingPoles(block) : [];
+          const showPools = Boolean(block.lighting?.showLightPools);
+          if (!cf && utils.length === 0 && poles.length === 0) return null;
+          const rowPad = cf?.rowOffsetFt ?? 10;
+          const rowTopArc = cf?.showRowLines ? buildCurveOffsetArcPath(block, lay.outerTop - rowPad) : null;
+          const rowBotArc = cf?.showRowLines ? buildCurveOffsetArcPath(block, lay.outerBottom + rowPad) : null;
+          const swTopArc =
+            cf?.soundWallSide === 'top' || cf?.soundWallSide === 'both'
+              ? buildCurveOffsetArcPath(block, lay.outerTop - 3.5)
+              : null;
+          const swBotArc =
+            cf?.soundWallSide === 'bottom' || cf?.soundWallSide === 'both'
+              ? buildCurveOffsetArcPath(block, lay.outerBottom + 3.5)
+              : null;
+          const rwTopArc =
+            cf?.retainingWallSide === 'top' || cf?.retainingWallSide === 'both'
+              ? buildCurveOffsetArcPath(block, lay.outerTop - 2.2)
+              : null;
+          const rwBotArc =
+            cf?.retainingWallSide === 'bottom' || cf?.retainingWallSide === 'both'
+              ? buildCurveOffsetArcPath(block, lay.outerBottom + 2.2)
+              : null;
+
+          return (
+            <g
+              key={`cf-curve-${block.id}`}
+              id={`cf-curve-${block.id}`}
+              transform={`translate(${block.x} ${block.y}) rotate(${block.rotation || 0})`}
+            >
+              {[swTopArc, swBotArc].map(
+                (arc, idx) =>
+                  arc && (
+                    <path
+                      key={`csw-${idx}`}
+                      d={arc.d}
+                      fill="none"
+                      stroke="#64748B"
+                      strokeWidth={2.0}
+                    />
+                  ),
+              )}
+              {[rwTopArc, rwBotArc].map(
+                (arc, idx) =>
+                  arc && (
+                    <path
+                      key={`crw-${idx}`}
+                      d={arc.d}
+                      fill="none"
+                      stroke="#475569"
+                      strokeWidth={1.6}
+                      strokeDasharray="6 1.5"
+                    />
+                  ),
+              )}
+              {[rowTopArc, rowBotArc].map(
+                (arc, idx) =>
+                  arc && (
+                    <g key={`crow-${idx}`}>
+                      <path
+                        d={arc.d}
+                        fill="none"
+                        stroke="#DB2777"
+                        strokeWidth={0.48}
+                        strokeDasharray="9 2.2 1.8 2.2 1.8 2.2"
+                      />
+                      <text
+                        x={arc.midX}
+                        y={arc.midY + (idx === 0 ? -1.8 : 2.8)}
+                        textAnchor="middle"
+                        fill="#BE185D"
+                        fontSize={1.8 * uiScale}
+                        fontWeight={800}
+                        fontFamily="JetBrains Mono, monospace"
+                      >
+                        R/W
+                      </text>
+                    </g>
+                  ),
+              )}
+              {utils.map((u) => {
+                const meta = APWA_UTILITY_META[u.kind];
+                const arc = buildCurveOffsetArcPath(block, u.offsetFt);
+                if (!arc) return null;
+                return (
+                  <g key={u.id}>
+                    <path d={arc.d} fill="none" stroke="#FFFFFF" strokeWidth={1.1} opacity={0.45} />
+                    <path
+                      d={arc.d}
+                      fill="none"
+                      stroke={meta.color}
+                      strokeWidth={0.62}
+                      strokeDasharray={meta.dashArray}
+                    />
+                    <rect
+                      x={arc.midX - 10 * uiScale}
+                      y={arc.midY - 1.5 * uiScale}
+                      width={20 * uiScale}
+                      height={3.0 * uiScale}
+                      rx={0.7 * uiScale}
+                      fill="#FFFFFF"
+                      stroke={meta.color}
+                      strokeWidth={0.28 * uiScale}
+                      opacity={0.93}
+                    />
+                    <text
+                      x={arc.midX}
+                      y={arc.midY + 0.65 * uiScale}
+                      textAnchor="middle"
+                      fill={meta.color}
+                      fontSize={1.6 * uiScale}
+                      fontWeight={800}
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      {u.label.slice(0, 12)}
+                    </text>
+                  </g>
+                );
+              })}
+              {poles.map((p, idx) => (
+                <g key={`clp-${idx}`}>
+                  {showPools && (
+                    <circle
+                      cx={p.isDoubleArm || p.isHighMast ? p.x : p.armEndX}
+                      cy={p.isDoubleArm || p.isHighMast ? p.y : p.armEndY}
+                      r={p.poolRadiusFt}
+                      fill="#FEF08A"
+                      opacity={0.18}
+                      stroke="#FACC15"
+                      strokeWidth={0.25}
+                      strokeDasharray="2.5 2"
+                    />
+                  )}
+                  {p.isHighMast ? (
+                    <circle cx={p.x} cy={p.y} r={2.2} fill="#334155" stroke="#FEF08A" strokeWidth={0.5} />
+                  ) : (
+                    <>
+                      <line x1={p.x} y1={p.y} x2={p.armEndX} y2={p.armEndY} stroke="#64748B" strokeWidth={0.5} />
+                      <circle cx={p.armEndX} cy={p.armEndY} r={1.0} fill="#FEF08A" stroke="#1E293B" strokeWidth={0.22} />
+                      {p.isDoubleArm && p.arm2EndX !== undefined && p.arm2EndY !== undefined && (
+                        <>
+                          <line x1={p.x} y1={p.y} x2={p.arm2EndX} y2={p.arm2EndY} stroke="#64748B" strokeWidth={0.5} />
+                          <circle cx={p.arm2EndX} cy={p.arm2EndY} r={1.0} fill="#FEF08A" stroke="#1E293B" strokeWidth={0.22} />
+                        </>
+                      )}
+                      <circle cx={p.x} cy={p.y} r={1.1} fill="#334155" stroke="#E2E8F0" strokeWidth={0.28} />
+                    </>
+                  )}
+                </g>
+              ))}
+            </g>
+          );
+        }
+
         const isStraightLike =
           block.type !== 'intersection_4way' &&
           block.type !== 'intersection_t' &&
           block.type !== 'roundabout' &&
           block.type !== 'spui' &&
-          block.type !== 'cfi' &&
-          block.type !== 'curve';
+          block.type !== 'cfi';
         if (!isStraightLike) return null;
 
         const halfLen = (block.length || 60) / 2;

@@ -1,11 +1,13 @@
 import { CheckCircle2, Upload } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasViewport } from './components/CanvasViewport';
+import { CommandPaletteModal, type CommandPaletteAction } from './components/CommandPaletteModal';
 import { CorridorWizardModal } from './components/CorridorWizardModal';
 import { DesignLibraryModal, type DesignModalTab } from './components/DesignLibraryModal';
 const ExportModal = lazy(() => import('./components/ExportModal').then((m) => ({ default: m.ExportModal })));
 import { GettingStartedModal } from './components/GettingStartedModal';
 import { LeftPalette } from './components/LeftPalette';
+import { QuickActionBar } from './components/QuickActionBar';
 import { RightInspector } from './components/RightInspector';
 import { TopBar } from './components/TopBar';
 import { generateMutcdTtcSetup, snapAssetToNearestRoadside } from './engine/autoTtc';
@@ -88,6 +90,9 @@ export function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [includeSolutionOnExport, setIncludeSolutionOnExport] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
   const [dimToolActive, setDimToolActive] = useState(false);
   const [pendingDimStart, setPendingDimStart] = useState<{ x: number; y: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -206,7 +211,7 @@ export function App() {
     (id: string, updater: (b: RoadBlock) => RoadBlock) => {
       const updatedBlocks = project.blocks.map((b) => (b.id === id ? updater(b) : b));
       const syncedBlocks = propagateLinkedSync(updatedBlocks, project.connections, id);
-      const reconciled = reconcileConnections(syncedBlocks, project.connections);
+      const reconciled = reconcileConnections(syncedBlocks, project.connections, id);
       commitProject({
         ...project,
         blocks: reconciled.blocks,
@@ -220,7 +225,7 @@ export function App() {
     (blockId: string, newLength: number, commit = false) => {
       setProject((curr) => {
         const updated = curr.blocks.map((b) => (b.id === blockId ? { ...b, length: newLength } : b));
-        const rec = reconcileConnections(updated, curr.connections);
+        const rec = reconcileConnections(updated, curr.connections, blockId);
         if (commit) {
           setHistoryPast((p) => [...p.slice(-29), curr]);
           setHistoryFuture([]);
@@ -283,7 +288,7 @@ export function App() {
         const updated = curr.blocks.map((b) =>
           b.id === blockId ? { ...b, skewAngleDeg: newSkewDeg } : b,
         );
-        const rec = reconcileConnections(updated, curr.connections);
+        const rec = reconcileConnections(updated, curr.connections, blockId);
         if (commit) {
           setHistoryPast((p) => [...p.slice(-29), curr]);
           setHistoryFuture([]);
@@ -770,6 +775,12 @@ export function App() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+        return;
+      }
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         setPendingDropImport(null);
@@ -953,6 +964,53 @@ export function App() {
   const complianceFindings = useMemo(() => runUdotComplianceCheck(project), [project]);
   const autoTransitionsCount = project.connections.filter((c) => c.spec.kind !== 'flush').length;
 
+  const commandActions = useMemo<CommandPaletteAction[]>(() => {
+    const list: CommandPaletteAction[] = [
+      { id: 'add-int4', title: 'Add 4-Way Intersection', subtitle: 'Turn pockets, dual ramps, skew, + leg builder', category: 'Add Road', keywords: 'intersection 4way signalized crossroad', run: () => handleAddBlock('intersection_4way') },
+      { id: 'add-intt', title: 'Add T-Intersection', subtitle: '3-leg T-intersection with turn bays', category: 'Add Road', keywords: 'intersection t-intersection 3way', run: () => handleAddBlock('intersection_t') },
+      { id: 'add-urban', title: 'Add Urban Arterial Street', subtitle: 'Lanes, bike, median bus, driveways, utilities', category: 'Add Road', keywords: 'urban street road arterial', run: () => handleAddBlock('urban_street') },
+      { id: 'add-interstate', title: 'Add I-15 Interstate Freeway', subtitle: 'Express lane 10" buffer, 10ft shoulders', category: 'Add Road', keywords: 'interstate freeway i15 highway', run: () => handleAddBlock('interstate') },
+      { id: 'add-exit', title: 'Add Freeway Exit Ramp', subtitle: 'UDOT DM 10.2 off-ramp / lane drop', category: 'Add Road', keywords: 'exit ramp off-ramp gore', run: () => handleAddBlock('exit_ramp') },
+      { id: 'add-ent', title: 'Add Freeway Entrance Ramp', subtitle: 'UDOT DM 10.4 on-ramp / metered HOV', category: 'Add Road', keywords: 'entrance ramp on-ramp merge', run: () => handleAddBlock('entrance_ramp') },
+      { id: 'add-rural', title: 'Add Rural Highway', subtitle: '2-lane rural road with rumble strips', category: 'Add Road', keywords: 'rural highway 2lane canyon', run: () => handleAddBlock('rural_highway') },
+      { id: 'add-curve', title: 'Add Horizontal Curve (45°)', subtitle: 'Smooth circular arc with utilities & lighting', category: 'Add Road', keywords: 'curve bend turn arc', run: () => handleAddBlock('curve') },
+      { id: 'add-bridge', title: 'Add River Crossing Bridge', subtitle: 'Bridge deck, river, banks & guardrails', category: 'Add Road', keywords: 'bridge river crossing overpass', run: () => handleAddBlock('bridge_river') },
+      { id: 'add-wz-lane', title: 'Add Lane Closure Work Zone', subtitle: 'Drop work zone & run 1-click Auto-Build TTC', category: 'Add Feature / Sign', keywords: 'work zone lane closure ttc', run: () => handleAddWorkZone('lane_closure') },
+      { id: 'add-wz-exc', title: 'Add Excavation Work Zone (811)', subtitle: 'Automatic Blue Stakes 811 utility conflict check', category: 'Add Feature / Sign', keywords: 'excavation trench dig 811 utility', run: () => handleAddWorkZone('excavation') },
+      { id: 'add-vms', title: 'Add UDOT VMS / DMS Gantry', subtitle: 'Overhead freeway variable message sign', category: 'Add Feature / Sign', keywords: 'vms dms gantry its message board', run: () => handleAddAsset('its_vms_gantry') },
+      { id: 'add-stop', title: 'Add STOP Sign (R1-1)', subtitle: 'Auto-snaps facing oncoming traffic', category: 'Add Feature / Sign', keywords: 'stop sign regulatory mutcd', run: () => handleAddAsset('sign_stop') },
+      { id: 'add-speed', title: 'Add SPEED LIMIT Sign (R2-1)', subtitle: 'Auto-snaps facing oncoming traffic', category: 'Add Feature / Sign', keywords: 'speed limit sign regulatory', run: () => handleAddAsset('sign_speed_limit') },
+      { id: 'add-light', title: 'Add Streetlight Pole', subtitle: 'Cobra-head pole with light pool', category: 'Add Feature / Sign', keywords: 'light streetlight luminaire pole', run: () => handleAddAsset('streetlight_pole') },
+      { id: 'tog-qa', title: `${project.sheet.showEngineeringQa ? 'Hide' : 'Show'} UDOT DM 9.1 Engineering QA Overlay`, subtitle: 'Through-lane tracking lines & seam continuity badges', category: 'View & Tools', keywords: 'qa overlay alignment dm91 check', run: () => handleUpdateSheet({ showEngineeringQa: !project.sheet.showEngineeringQa }) },
+      { id: 'tog-sta', title: `${project.sheet.showStationTicks ? 'Hide' : 'Show'} Centerline Stationing (STA 0+00)`, subtitle: 'Corridor station ticks, curve PC/PT & junctions', category: 'View & Tools', keywords: 'station ticks sta pc pt', run: () => handleUpdateSheet({ showStationTicks: !project.sheet.showStationTicks }) },
+      { id: 'tog-bom', title: `${project.sheet.showBomTable ? 'Hide' : 'Show'} Materials / BOM Schedule Table`, subtitle: 'Stamp live quantity takeoff onto sheet', category: 'View & Tools', keywords: 'bom quantities schedule materials', run: () => handleUpdateSheet({ showBomTable: !project.sheet.showBomTable }) },
+      { id: 'tog-mode', title: `Switch to ${project.sheet.uiMode === 'simple' ? 'Engineer' : 'Simple'} Mode`, subtitle: 'Toggle between streamlined and full OpenRoads CAD controls', category: 'View & Tools', keywords: 'simple engineer mode ui', run: () => handleUpdateSheet({ uiMode: project.sheet.uiMode === 'simple' ? 'engineer' : 'simple' }) },
+      { id: 'open-wizard', title: 'Open Corridor & Intersection Builder Wizard', subtitle: 'Guided Interstate, Intersection & Rural generator', category: 'View & Tools', keywords: 'wizard builder generator', run: () => setWizardOpen(true) },
+      { id: 'open-export', title: 'Export PDF / SVG / Instructor Kit', subtitle: 'Vector PDF, Textured PDF, Poster Tiled, Cutouts', category: 'View & Tools', keywords: 'export pdf svg print download', run: () => setExportOpen(true) },
+    ];
+    for (const p of PRESETS) {
+      list.push({
+        id: `preset-${p.id}`,
+        title: `Load Preset: ${p.name}`,
+        subtitle: p.description,
+        category: 'Preset',
+        keywords: `preset ${p.category} ${p.name}`,
+        run: () => handleLoadPreset(p.id),
+      });
+    }
+    return list;
+  }, [
+    project.sheet.showEngineeringQa,
+    project.sheet.showStationTicks,
+    project.sheet.showBomTable,
+    project.sheet.uiMode,
+    handleAddBlock,
+    handleAddWorkZone,
+    handleAddAsset,
+    handleUpdateSheet,
+    handleLoadPreset,
+  ]);
+
   return (
     <div
       className="studio-shell"
@@ -966,6 +1024,11 @@ export function App() {
         effectiveScaleLabel={eff.engineeringScaleLabel}
         canUndo={historyPast.length > 0}
         canRedo={historyFuture.length > 0}
+        leftOpen={leftOpen}
+        rightOpen={rightOpen}
+        onToggleLeft={() => setLeftOpen((v) => !v)}
+        onToggleRight={() => setRightOpen((v) => !v)}
+        onOpenCommandPalette={() => setCmdOpen(true)}
         onUpdateSheet={handleUpdateSheet}
         onChangeScaleMode={handleChangeScaleMode}
         onLoadPreset={handleLoadPreset}
@@ -980,26 +1043,28 @@ export function App() {
       />
 
       <div className="studio-body">
-        <LeftPalette
-          uiMode={project.sheet.uiMode}
-          dimToolActive={dimToolActive}
-          blocks={project.blocks}
-          workZones={project.workZones}
-          assets={assets}
-          customBlocks={customBlocks}
-          complianceFindings={complianceFindings}
-          onToggleDimTool={() => {
-            setDimToolActive((v) => !v);
-            setPendingDimStart(null);
-          }}
-          onAddBlock={(type, opts) => handleAddBlock(type, opts)}
-          onAddCustomBlock={handleAddCustomBlock}
-          onDeleteCustomBlock={handleDeleteCustomBlock}
-          onAddWorkZone={(kind) => handleAddWorkZone(kind)}
-          onAddAsset={(kind) => handleAddAsset(kind)}
-          defaultSpeedLimit={project.blocks[0]?.profile.speedLimit ?? 35}
-          defaultRoadClass={project.blocks[0]?.profile.roadClass ?? 'urban'}
-        />
+        {leftOpen && (
+          <LeftPalette
+            uiMode={project.sheet.uiMode}
+            dimToolActive={dimToolActive}
+            blocks={project.blocks}
+            workZones={project.workZones}
+            assets={assets}
+            customBlocks={customBlocks}
+            complianceFindings={complianceFindings}
+            onToggleDimTool={() => {
+              setDimToolActive((v) => !v);
+              setPendingDimStart(null);
+            }}
+            onAddBlock={(type, opts) => handleAddBlock(type, opts)}
+            onAddCustomBlock={handleAddCustomBlock}
+            onDeleteCustomBlock={handleDeleteCustomBlock}
+            onAddWorkZone={(kind) => handleAddWorkZone(kind)}
+            onAddAsset={(kind) => handleAddAsset(kind)}
+            defaultSpeedLimit={project.blocks[0]?.profile.speedLimit ?? 35}
+            defaultRoadClass={project.blocks[0]?.profile.roadClass ?? 'urban'}
+          />
+        )}
 
         <CanvasViewport
           sheet={project.sheet}
@@ -1033,6 +1098,27 @@ export function App() {
           onSaveCustomBlock={handleSaveCustomBlock}
           onDeleteBlock={handleDeleteBlock}
           onFitRequestRef={fitRef}
+          quickActionBar={
+            <QuickActionBar
+              sheet={project.sheet}
+              blocks={project.blocks}
+              connections={project.connections}
+              workZones={project.workZones}
+              assets={assets}
+              selection={selection}
+              onUpdateSheet={handleUpdateSheet}
+              onUpdateBlock={handleUpdateBlock}
+              onDuplicateBlock={handleDuplicateBlock}
+              onRotateBlock={(id) => handleUpdateBlock(id, (p) => ({ ...p, rotation: (p.rotation + 90) % 360 }))}
+              onDeleteBlock={handleDeleteBlock}
+              onUpdateConnection={handleUpdateConnection}
+              onDeleteConnection={handleDeleteConnection}
+              onAutoBuildTtc={handleAutoBuildTtc}
+              onDeleteWorkZone={handleDeleteWorkZone}
+              onUpdateAsset={handleUpdateAsset}
+              onDeleteAsset={handleDeleteAsset}
+            />
+          }
           onDropPaletteItem={(payload, wx, wy) => {
             if (payload.blockType) {
               handleAddBlock(
@@ -1048,31 +1134,35 @@ export function App() {
           }}
         />
 
-        <RightInspector
-          sheet={project.sheet}
-          blocks={project.blocks}
-          connections={project.connections}
-          workZones={project.workZones}
-          assets={assets}
-          dimensions={dimensions}
-          selection={selection}
-          onUpdateSheet={handleUpdateSheet}
-          onChangeScaleMode={handleChangeScaleMode}
-          onUpdateBlock={handleUpdateBlock}
-          onSyncCorridor={handleSyncCorridor}
-          onSaveCustomBlock={handleSaveCustomBlock}
-          onDeleteBlock={handleDeleteBlock}
-          onUpdateConnection={handleUpdateConnection}
-          onDeleteConnection={handleDeleteConnection}
-          onUpdateWorkZone={handleUpdateWorkZone}
-          onAutoBuildTtc={handleAutoBuildTtc}
-          onDeleteWorkZone={handleDeleteWorkZone}
-          onUpdateAsset={handleUpdateAsset}
-          onDeleteAsset={handleDeleteAsset}
-          onUpdateDimension={handleUpdateDimension}
-          onDeleteDimension={handleDeleteDimension}
-        />
+        {rightOpen && (
+          <RightInspector
+            sheet={project.sheet}
+            blocks={project.blocks}
+            connections={project.connections}
+            workZones={project.workZones}
+            assets={assets}
+            dimensions={dimensions}
+            selection={selection}
+            onUpdateSheet={handleUpdateSheet}
+            onChangeScaleMode={handleChangeScaleMode}
+            onUpdateBlock={handleUpdateBlock}
+            onSyncCorridor={handleSyncCorridor}
+            onSaveCustomBlock={handleSaveCustomBlock}
+            onDeleteBlock={handleDeleteBlock}
+            onUpdateConnection={handleUpdateConnection}
+            onDeleteConnection={handleDeleteConnection}
+            onUpdateWorkZone={handleUpdateWorkZone}
+            onAutoBuildTtc={handleAutoBuildTtc}
+            onDeleteWorkZone={handleDeleteWorkZone}
+            onUpdateAsset={handleUpdateAsset}
+            onDeleteAsset={handleDeleteAsset}
+            onUpdateDimension={handleUpdateDimension}
+            onDeleteDimension={handleDeleteDimension}
+          />
+        )}
       </div>
+
+      {cmdOpen && <CommandPaletteModal actions={commandActions} onClose={() => setCmdOpen(false)} />}
 
       <footer className="statusbar" role="status">
         <div className="status-group">
@@ -1089,7 +1179,7 @@ export function App() {
             {project.sheet.scaleMode.replace(/_/g, ' ').toUpperCase()} · {eff.viewBoxWidthFt.toFixed(0)}&apos;×{eff.viewBoxHeightFt.toFixed(0)}&apos; · 12&apos; lane = {eff.effectiveLaneWidthIn.toFixed(2)}&quot;
           </span>
           <span className="status-item" style={{ opacity: 0.72 }}>
-            Ctrl+S Save · Ctrl+O Import · D Dimension · F Fit · Ctrl+Z Undo
+            Ctrl+K Quick Find · Ctrl+S Save · D Dimension · F Fit · Ctrl+Z Undo
           </span>
         </div>
       </footer>

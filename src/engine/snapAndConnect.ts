@@ -230,16 +230,31 @@ export function findSnapCandidate(
 
 /**
  * Recomputes every Connection's TransitionSpec and propagates gap-length displacements
- * downstream using cycle-safe BFS so edited blocks stay smoothly connected without overlap.
+ * and bearing rotations using cycle-safe BFS.
+ * When `anchorBlockId` is provided, anchors that block in place and propagates outward
+ * in BOTH directions (upstream and downstream) so editing a middle intersection or road
+ * never jumps under the user's cursor. Preserves object references for untouched blocks.
  */
 export function reconcileConnections(
   blocks: RoadBlock[],
   connections: Connection[],
+  anchorBlockId?: string,
 ): { blocks: RoadBlock[]; connections: Connection[] } {
-  const nextBlocks = blocks.map((b) => ({ ...b }));
-  const blockMap = new Map<string, RoadBlock>(nextBlocks.map((b) => [b.id, b]));
-  const nextConns: Connection[] = [];
+  const blockMap = new Map<string, RoadBlock>(blocks.map((b) => [b.id, b]));
+  const cloned = new Set<string>();
+  const ensureMutable = (id: string): RoadBlock | undefined => {
+    const b = blockMap.get(id);
+    if (!b) return undefined;
+    if (!cloned.has(id)) {
+      const copy = { ...b };
+      blockMap.set(id, copy);
+      cloned.add(id);
+      return copy;
+    }
+    return b;
+  };
 
+  const nextConns: Connection[] = [];
   for (const conn of connections) {
     const bA = blockMap.get(conn.fromBlockId);
     const bB = blockMap.get(conn.toBlockId);
@@ -252,62 +267,87 @@ export function reconcileConnections(
     nextConns.push({ ...conn, spec });
   }
 
-  // Build directed adjacency from fromBlockId -> connections for clean left-to-right / tree propagation
-  const adj = new Map<string, Connection[]>();
+  // Build bidirectional adjacency so anchor-based edits propagate seamlessly in all directions
+  interface AdjEdge {
+    conn: Connection;
+    myPort: Port['portId'];
+    peerId: string;
+    peerPort: Port['portId'];
+  }
+  const adj = new Map<string, AdjEdge[]>();
+  const addEdge = (from: string, myPort: Port['portId'], peerId: string, peerPort: Port['portId'], conn: Connection) => {
+    const list = adj.get(from) ?? [];
+    list.push({ conn, myPort, peerId, peerPort });
+    adj.set(from, list);
+  };
   for (const c of nextConns) {
-    const list = adj.get(c.fromBlockId) ?? [];
-    list.push(c);
-    adj.set(c.fromBlockId, list);
+    addEdge(c.fromBlockId, c.fromPortId, c.toBlockId, c.toPortId, c);
+    addEdge(c.toBlockId, c.toPortId, c.fromBlockId, c.fromPortId, c);
   }
 
-  // Identify root blocks (no incoming connection)
+  // Seed BFS: start from anchorBlockId if provided, then any unvisited component roots
   const hasIncoming = new Set(nextConns.map((c) => c.toBlockId));
-  const roots = nextBlocks.filter((b) => !hasIncoming.has(b.id));
-  const queue: string[] = roots.length > 0 ? roots.map((r) => r.id) : nextBlocks.slice(0, 1).map((b) => b.id);
-  const visited = new Set<string>(queue);
+  const seedOrder: string[] = [];
+  if (anchorBlockId && blockMap.has(anchorBlockId)) {
+    seedOrder.push(anchorBlockId);
+  }
+  for (const b of blocks) {
+    if (!hasIncoming.has(b.id) && !seedOrder.includes(b.id)) seedOrder.push(b.id);
+  }
+  for (const b of blocks) {
+    if (!seedOrder.includes(b.id)) seedOrder.push(b.id);
+  }
 
-  while (queue.length > 0) {
-    const currId = queue.shift()!;
-    const currBlock = blockMap.get(currId);
-    if (!currBlock) continue;
+  const visited = new Set<string>();
+  for (const seed of seedOrder) {
+    if (visited.has(seed)) continue;
+    visited.add(seed);
+    const queue: string[] = [seed];
 
-    const outgoing = adj.get(currId) ?? [];
-    for (const conn of outgoing) {
-      if (visited.has(conn.toBlockId)) continue;
-      const targetBlock = blockMap.get(conn.toBlockId);
-      if (!targetBlock) continue;
+    while (queue.length > 0) {
+      const currId = queue.shift()!;
+      const currBlock = blockMap.get(currId);
+      if (!currBlock) continue;
 
-      const pA = getPortById(currBlock, conn.fromPortId);
-      const pB = getPortById(targetBlock, conn.toPortId);
-      if (!pA || !pB) continue;
+      for (const edge of adj.get(currId) ?? []) {
+        if (visited.has(edge.peerId)) continue;
+        const rawPeer = blockMap.get(edge.peerId);
+        if (!rawPeer) continue;
 
-      // Auto-align targetBlock bearing so pB.angleDeg stays 180° opposite pA.angleDeg
-      // (keeps connected N/S streets flush during live intersection skew or curve edits)
-      const desiredPortAngle = normAngle(pA.angleDeg + 180);
-      const rotDelta = ((desiredPortAngle - pB.angleDeg + 540) % 360) - 180;
-      if (Math.abs(rotDelta) > 0.05 && Math.abs(rotDelta) <= 65) {
-        targetBlock.rotation = normAngle((targetBlock.rotation || 0) + rotDelta);
+        const pA = getPortById(currBlock, edge.myPort);
+        const pB = getPortById(rawPeer, edge.peerPort);
+        if (!pA || !pB) continue;
+
+        const desiredPortAngle = normAngle(pA.angleDeg + 180);
+        const rotDelta = ((desiredPortAngle - pB.angleDeg + 540) % 360) - 180;
+        let peerBlock = rawPeer;
+        if (Math.abs(rotDelta) > 0.05 && Math.abs(rotDelta) <= 65) {
+          peerBlock = ensureMutable(edge.peerId)!;
+          peerBlock.rotation = normAngle((peerBlock.rotation || 0) + rotDelta);
+        }
+
+        const pBAligned = getPortById(peerBlock, edge.peerPort);
+        if (!pBAligned) continue;
+
+        const gap = edge.conn.customLengthFt ?? edge.conn.spec.recommendedLengthFt;
+        const rad = (pA.angleDeg * Math.PI) / 180;
+        const desiredX = pA.x + Math.cos(rad) * gap;
+        const desiredY = pA.y + Math.sin(rad) * gap;
+        const dx = desiredX - pBAligned.x;
+        const dy = desiredY - pBAligned.y;
+        if (Math.hypot(dx, dy) > 0.05) {
+          peerBlock = ensureMutable(edge.peerId)!;
+          peerBlock.x += dx;
+          peerBlock.y += dy;
+        }
+
+        visited.add(edge.peerId);
+        queue.push(edge.peerId);
       }
-
-      const pBAligned = getPortById(targetBlock, conn.toPortId);
-      if (!pBAligned) continue;
-
-      // Keep main-line aligned with exact gap length
-      const gap = conn.customLengthFt ?? conn.spec.recommendedLengthFt;
-      const rad = (pA.angleDeg * Math.PI) / 180;
-      const desiredX = pA.x + Math.cos(rad) * gap;
-      const desiredY = pA.y + Math.sin(rad) * gap;
-      const dx = desiredX - pBAligned.x;
-      const dy = desiredY - pBAligned.y;
-      if (Math.hypot(dx, dy) > 0.05) {
-        targetBlock.x += dx;
-        targetBlock.y += dy;
-      }
-
-      visited.add(conn.toBlockId);
-      queue.push(conn.toBlockId);
     }
   }
+
+  const nextBlocks = blocks.map((b) => blockMap.get(b.id) ?? b);
 
   // Re-evaluate connection specs after any rotation/displacement
   const finalConns = nextConns.map((conn) => {

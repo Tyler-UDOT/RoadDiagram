@@ -4,6 +4,8 @@ import {
   Bookmark,
   BookOpen,
   Bus,
+  ChevronDown,
+  ChevronRight,
   CircleDot,
   ClipboardList,
   CornerDownRight,
@@ -198,9 +200,18 @@ export function LeftPalette({
 }: LeftPaletteProps) {
   const [tab, setTab] = useState<'blocks' | 'myblocks' | 'quantities' | 'specs'>('blocks');
   const [query, setQuery] = useState('');
+  const [openCats, setOpenCats] = useState<Record<string, boolean>>({
+    urban: true,
+    junction: true,
+    freeway: true,
+    workzone: true,
+  });
   const [calcSpeed, setCalcSpeed] = useState(defaultSpeedLimit);
   const [calcClass, setCalcClass] = useState<RoadClass>(defaultRoadClass);
   const [calcLaneW, setCalcLaneW] = useState(12);
+
+  const toggleCat = (key: string) =>
+    setOpenCats((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const ttc = computeTtcMetrics(calcSpeed, calcLaneW, calcClass);
   const takeoff = computeQuantityTakeoff(blocks, workZones, assets);
@@ -285,64 +296,77 @@ export function LeftPalette({
           {CATEGORIES.map((cat) => {
             const items = filtered.filter((i) => i.category === cat.key);
             if (!items.length) return null;
+            const isOpen = Boolean(q) || !!openCats[cat.key];
             return (
               <div className="palette-cat" key={cat.key}>
-                <div className="palette-cat-title">
-                  <span>{cat.title}</span>
-                  <span>{items.length}</span>
-                </div>
-                <div className="palette-grid">
-                  {items.map((it) => (
-                    <button
-                      key={it.id}
-                      id={`palette-item-${it.id}`}
-                      type="button"
-                      className="block-card"
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData(
-                          'application/x-roadcraft-item',
-                          JSON.stringify({
-                            blockType: it.blockType,
-                            exitRampDesign: it.exitRampDesign,
-                            entranceRampDesign: it.entranceRampDesign,
-                            workZoneKind: it.workZoneKind,
-                            assetKind: it.assetKind,
-                          }),
-                        );
-                        e.dataTransfer.effectAllowed = 'copy';
-                      }}
-                      onClick={() => {
-                        if (it.blockType) {
-                          onAddBlock(it.blockType, {
-                            exitRampDesign: it.exitRampDesign,
-                            entranceRampDesign: it.entranceRampDesign,
-                          });
-                        } else if (it.workZoneKind) {
-                          onAddWorkZone(it.workZoneKind);
-                        } else if (it.assetKind) {
-                          onAddAsset(it.assetKind);
-                        }
-                      }}
-                    >
-                      <div
-                        className={`block-card-icon ${
-                          it.category === 'utah'
-                            ? 'junction'
-                            : it.category === 'safety' || it.category === 'solution'
-                              ? 'workzone'
-                              : it.category
-                        }`}
+                <button
+                  type="button"
+                  className="palette-cat-btn"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleCat(cat.key)}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    {cat.title}
+                  </span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, opacity: 0.7 }}>
+                    {items.length}
+                  </span>
+                </button>
+                {isOpen && (
+                  <div className="palette-grid">
+                    {items.map((it) => (
+                      <button
+                        key={it.id}
+                        id={`palette-item-${it.id}`}
+                        type="button"
+                        className="block-card"
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData(
+                            'application/x-roadcraft-item',
+                            JSON.stringify({
+                              blockType: it.blockType,
+                              exitRampDesign: it.exitRampDesign,
+                              entranceRampDesign: it.entranceRampDesign,
+                              workZoneKind: it.workZoneKind,
+                              assetKind: it.assetKind,
+                            }),
+                          );
+                          e.dataTransfer.effectAllowed = 'copy';
+                        }}
+                        onClick={() => {
+                          if (it.blockType) {
+                            onAddBlock(it.blockType, {
+                              exitRampDesign: it.exitRampDesign,
+                              entranceRampDesign: it.entranceRampDesign,
+                            });
+                          } else if (it.workZoneKind) {
+                            onAddWorkZone(it.workZoneKind);
+                          } else if (it.assetKind) {
+                            onAddAsset(it.assetKind);
+                          }
+                        }}
                       >
-                        {it.icon}
-                      </div>
-                      <div className="block-card-body">
-                        <div className="block-card-name">{it.name}</div>
-                        <div className="block-card-meta">{it.meta}</div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                        <div
+                          className={`block-card-icon ${
+                            it.category === 'utah'
+                              ? 'junction'
+                              : it.category === 'safety' || it.category === 'solution' || it.category === 'its_lighting' || it.category === 'signs'
+                                ? 'workzone'
+                                : it.category
+                          }`}
+                        >
+                          {it.icon}
+                        </div>
+                        <div className="block-card-body">
+                          <div className="block-card-name">{it.name}</div>
+                          <div className="block-card-meta">{it.meta}</div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}

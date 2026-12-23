@@ -18,8 +18,10 @@ import type {
   WorkZoneOverlay,
 } from '../types/road';
 import { createEmptyBuckets } from './layerTypes';
-import type { RenderContext } from './layerTypes';
+import type { LayerBuckets, RenderContext } from './layerTypes';
 import { BomScheduleOverlay, CorridorFeaturesLayer } from './renderCorridorFeatures';
+
+const BLOCK_BUCKET_CACHE = new WeakMap<RoadBlock, Map<string, LayerBuckets>>();
 import { renderCurveBlock } from './renderCurve';
 import { EngineeringOverlaysLayer } from './renderEngineeringOverlays';
 import { renderIntersectionBlock } from './renderIntersection';
@@ -127,6 +129,7 @@ function RoadMapSvgImpl({
       showRealDistanceCallouts: sheet.showRealDistanceCallouts,
       forExport,
     };
+    const cacheKey = `${palette.style}|${ctx.standardsProfile}|${ctx.defaultDwsColor}|${ctx.scaleMode}|${ctx.showBreakIndicators ? 1 : 0}|${ctx.showRealDistanceCallouts ? 1 : 0}|${forExport ? 1 : 0}`;
 
     const blockMap = new Map<string, RoadBlock>(blocks.map((b) => [b.id, b]));
 
@@ -143,54 +146,72 @@ function RoadMapSvgImpl({
       );
     }
 
-    // 2. Render all blocks
+    // 2. Render all blocks using per-block WeakMap cache (untouched blocks skip full SVG rebuild!)
     for (const block of blocks) {
-      switch (block.type) {
-        case 'urban_street':
-        case 'rural_highway':
-        case 'rural_passing_lane':
-        case 'interstate':
-        case 'trail_crossing':
-          renderStraightBlock(block, palette, buckets, ctx);
-          break;
-        case 'intersection_4way':
-        case 'intersection_t':
-          renderIntersectionBlock(block, palette, buckets, ctx);
-          break;
-        case 'roundabout':
-          renderRoundaboutBlock(block, palette, buckets, ctx);
-          break;
-        case 'exit_ramp':
-          renderExitRampBlock(block, palette, buckets);
-          break;
-        case 'entrance_ramp':
-          renderEntranceRampBlock(block, palette, buckets);
-          break;
-        case 'ddi':
-          renderDdiBlock(block, palette, buckets, ctx);
-          break;
-        case 'spui':
-          renderSpuiBlock(block, palette, buckets, ctx);
-          break;
-        case 'cfi':
-          renderCfiBlock(block, palette, buckets, ctx);
-          break;
-        case 'bridge_river':
-          renderBridgeRiverBlock(block, palette, buckets);
-          break;
-        case 'runaway_truck_ramp':
-          renderRunawayTruckRampBlock(block, palette, buckets);
-          break;
-        case 'canyon_road':
-          renderCanyonRoadBlock(block, palette, buckets);
-          break;
-        case 'median_bus_station':
-          renderMedianBusStationBlock(block, palette, buckets, ctx);
-          break;
-        case 'curve':
-          renderCurveBlock(block, palette, buckets);
-          break;
+      let byKey = BLOCK_BUCKET_CACHE.get(block);
+      let cached = byKey?.get(cacheKey);
+      if (!cached) {
+        cached = createEmptyBuckets();
+        switch (block.type) {
+          case 'urban_street':
+          case 'rural_highway':
+          case 'rural_passing_lane':
+          case 'interstate':
+          case 'trail_crossing':
+            renderStraightBlock(block, palette, cached, ctx);
+            break;
+          case 'intersection_4way':
+          case 'intersection_t':
+            renderIntersectionBlock(block, palette, cached, ctx);
+            break;
+          case 'roundabout':
+            renderRoundaboutBlock(block, palette, cached, ctx);
+            break;
+          case 'exit_ramp':
+            renderExitRampBlock(block, palette, cached);
+            break;
+          case 'entrance_ramp':
+            renderEntranceRampBlock(block, palette, cached);
+            break;
+          case 'ddi':
+            renderDdiBlock(block, palette, cached, ctx);
+            break;
+          case 'spui':
+            renderSpuiBlock(block, palette, cached, ctx);
+            break;
+          case 'cfi':
+            renderCfiBlock(block, palette, cached, ctx);
+            break;
+          case 'bridge_river':
+            renderBridgeRiverBlock(block, palette, cached);
+            break;
+          case 'runaway_truck_ramp':
+            renderRunawayTruckRampBlock(block, palette, cached);
+            break;
+          case 'canyon_road':
+            renderCanyonRoadBlock(block, palette, cached);
+            break;
+          case 'median_bus_station':
+            renderMedianBusStationBlock(block, palette, cached, ctx);
+            break;
+          case 'curve':
+            renderCurveBlock(block, palette, cached);
+            break;
+        }
+        if (!byKey) {
+          byKey = new Map();
+          BLOCK_BUCKET_CACHE.set(block, byKey);
+        }
+        byKey.set(cacheKey, cached);
       }
+      buckets.landscape.push(...cached.landscape);
+      buckets.asphalt.push(...cached.asphalt);
+      buckets.curbs.push(...cached.curbs);
+      buckets.colored.push(...cached.colored);
+      buckets.rail.push(...cached.rail);
+      buckets.markings.push(...cached.markings);
+      buckets.ramps.push(...cached.ramps);
+      buckets.annotations.push(...cached.annotations);
     }
 
     return buckets;
