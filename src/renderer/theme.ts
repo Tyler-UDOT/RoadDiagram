@@ -4,6 +4,7 @@ import type { VisualStyle } from '../types/road';
 export interface RenderPalette {
   style: VisualStyle;
   isTextured: boolean;
+  isEngineering: boolean;
   bg: string;
   asphalt: string;
   asphaltSolid: string;
@@ -34,11 +35,47 @@ export interface RenderPalette {
 }
 
 export function getRenderPalette(style: VisualStyle): RenderPalette {
+  if (style === 'engineering') {
+    // High-contrast Civil CAD / OpenRoads Plan Sheet palette (white paper, crisp ink linework)
+    return {
+      style,
+      isTextured: false,
+      isEngineering: true,
+      bg: '#FFFFFF',
+      asphalt: '#F8FAFC',
+      asphaltSolid: '#F8FAFC',
+      shoulder: '#F1F5F9',
+      shoulderSolid: '#F1F5F9',
+      sidewalk: '#FFFFFF',
+      sidewalkSolid: '#FFFFFF',
+      curb: '#E2E8F0',
+      curbLine: '#0F172A',
+      parkStrip: '#ECFDF5',
+      grass: '#FFFFFF',
+      grassSolid: '#FFFFFF',
+      medianRaised: '#E2E8F0',
+      apron: '#E2E8F0',
+      apronSolid: '#E2E8F0',
+      water: '#E0F2FE',
+      waterSolid: '#E0F2FE',
+      rock: '#F1F5F9',
+      rockSolid: '#F1F5F9',
+      gravel: '#F8FAFC',
+      gravelSolid: '#F8FAFC',
+      bikeGreen: '#BBF7D0',
+      busRed: '#FECACA',
+      white: '#0F172A', // CAD black ink for lane markings on white sheet
+      yellow: '#B45309', // High-contrast amber-ochre for centerlines on white sheet
+      trail: '#E2E8F0',
+      jointStroke: 'rgba(15, 23, 42, 0.25)',
+    };
+  }
   const isTextured = style === 'textured';
   if (isTextured) {
     return {
       style,
       isTextured: true,
+      isEngineering: false,
       bg: 'url(#pat-grass)',
       asphalt: 'url(#pat-asphalt)',
       asphaltSolid: UDOT_COLORS.texturedAsphalt,
@@ -71,6 +108,7 @@ export function getRenderPalette(style: VisualStyle): RenderPalette {
   return {
     style,
     isTextured: false,
+    isEngineering: false,
     bg: UDOT_COLORS.vectorBg,
     asphalt: UDOT_COLORS.vectorAsphalt,
     asphaltSolid: UDOT_COLORS.vectorAsphalt,

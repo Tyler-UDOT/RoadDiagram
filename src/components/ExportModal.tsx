@@ -1,16 +1,26 @@
 import {
   ClipboardCheck,
+  DraftingCompass,
   FileCode2,
   FileImage,
   FileJson2,
+  FileSpreadsheet,
   FileText,
   Grid2x2,
+  Layers,
   Scissors,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { computeEffectiveSheetScale } from '../engine/scaleEngine';
 import { useModalEscape } from '../hooks/useModalEscape';
+import { downloadDxfFile } from '../export/exportDxf';
+import {
+  ENGINEERING_SHEET_SIZES,
+  exportEngineeringPlanSetPdf,
+  exportEngineeringSingleSheetPdf,
+  type EngineeringSheetSize,
+} from '../export/exportEngineeringPlan';
 import {
   exportInstructorKeyPdf,
   exportScaledCutoutSheetPdf,
@@ -25,6 +35,9 @@ import { saveProjectJson } from '../export/projectIo';
 import type { CustomBlockTemplate, ProjectState } from '../types/road';
 
 type ExportMode =
+  | 'eng_single_pdf'
+  | 'eng_plan_set_pdf'
+  | 'dxf'
   | 'vector_pdf'
   | 'textured_pdf'
   | 'poster_pdf'
@@ -62,8 +75,13 @@ export function ExportModal({
     project.dimensions ?? [],
   );
   const [mode, setMode] = useState<ExportMode>(
-    sheet.visualStyle === 'textured' ? 'textured_pdf' : 'vector_pdf',
+    sheet.visualStyle === 'engineering'
+      ? 'eng_plan_set_pdf'
+      : sheet.visualStyle === 'textured'
+        ? 'textured_pdf'
+        : 'vector_pdf',
   );
+  const [engSize, setEngSize] = useState<EngineeringSheetSize>('ansi_b');
   const [paper, setPaper] = useState<'tabloid' | 'letter'>('tabloid');
   const [busy, setBusy] = useState(false);
 
@@ -89,6 +107,12 @@ export function ExportModal({
   const handleRun = async () => {
     setBusy(true);
     try {
+      if (mode === 'dxf') {
+        downloadDxfFile(project, `${safeSlug}.dxf`);
+        onNotify(`Saved AutoCAD / OpenRoads layered DXF "${safeSlug}.dxf" (12 NCS/UDOT layers)`);
+        onClose();
+        return;
+      }
       if (mode === 'design_json') {
         saveProjectJson(project, `${safeSlug}.roadmat.json`, {
           name: sheet.title,
@@ -117,7 +141,23 @@ export function ExportModal({
         onNotify('Export SVG element not ready.');
         return;
       }
-      if (mode === 'svg') {
+      if (mode === 'eng_single_pdf') {
+        await exportEngineeringSingleSheetPdf(
+          svgEl,
+          project,
+          engSize,
+          `${safeSlug}-plan-C101-${engSize}.pdf`,
+        );
+        onNotify(`Saved Engineering Plan Sheet PDF (${ENGINEERING_SHEET_SIZES[engSize].label})`);
+      } else if (mode === 'eng_plan_set_pdf') {
+        await exportEngineeringPlanSetPdf(
+          svgEl,
+          project,
+          engSize,
+          `${safeSlug}-plan-set-${engSize}.pdf`,
+        );
+        onNotify(`Saved 3-Sheet UDOT Engineering Plan Set PDF (${ENGINEERING_SHEET_SIZES[engSize].label})`);
+      } else if (mode === 'svg') {
         downloadSvgFile(svgEl, `${safeSlug}.svg`);
         onNotify(`Saved layered SVG (${sizeLabel})`);
       } else if (mode === 'vector_pdf') {
@@ -140,11 +180,25 @@ export function ExportModal({
     }
   };
 
+  const buttonLabel = busy
+    ? 'Generating…'
+    : mode === 'dxf'
+      ? 'Download .dxf'
+      : mode === 'eng_plan_set_pdf'
+        ? 'Download 3-Sheet Plan Set PDF'
+        : mode === 'eng_single_pdf'
+          ? 'Download Plan Sheet PDF'
+          : mode === 'svg'
+            ? 'Download SVG'
+            : mode === 'design_json'
+              ? 'Download .roadmat.json'
+              : 'Download PDF';
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-modal-title" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2 id="export-modal-title">Export Training Mat &amp; Instructor Kit ({sizeLabel})</h2>
+          <h2 id="export-modal-title">Export Engineering Plans, CAD &amp; Training Mats ({sizeLabel})</h2>
           <button type="button" className="btn icon-only" onClick={onClose} aria-label="Close export modal">
             <X size={15} />
           </button>
@@ -168,6 +222,55 @@ export function ExportModal({
               onChange={(e) => onChangeIncludeSolution(e.target.checked)}
             />
           </label>
+
+          {/* Phase 6: Road Engineering Drawings & CAD Exports */}
+          <button type="button" className={`export-option ${mode === 'eng_plan_set_pdf' ? 'selected' : ''}`} onClick={() => setMode('eng_plan_set_pdf')}>
+            <div className="export-option-icon"><FileSpreadsheet size={18} /></div>
+            <div>
+              <div className="export-option-title">3-Sheet Engineering Plan Set PDF (G-001 / C-101 / Q-101)</div>
+              <div className="export-option-desc">
+                UDOT-style multi-sheet package: Cover &amp; Typical Cross-Section (G-001), Vector Roadway Plan (C-101), and BOM Quantities &amp; QA Audit (Q-101).
+              </div>
+            </div>
+          </button>
+
+          <button type="button" className={`export-option ${mode === 'eng_single_pdf' ? 'selected' : ''}`} onClick={() => setMode('eng_single_pdf')}>
+            <div className="export-option-icon"><DraftingCompass size={18} /></div>
+            <div>
+              <div className="export-option-title">Engineering Plan Sheet PDF (Single Sheet C-101)</div>
+              <div className="export-option-desc">
+                Standard civil plan sheet with double CAD border, alphanumeric grid, title block, and PE stamp area.
+              </div>
+            </div>
+          </button>
+
+          {(mode === 'eng_plan_set_pdf' || mode === 'eng_single_pdf') && (
+            <div className="insp-row" style={{ paddingLeft: 48 }}>
+              <span className="insp-label">Engineering Sheet Size</span>
+              <div className="segmented">
+                {(Object.keys(ENGINEERING_SHEET_SIZES) as EngineeringSheetSize[]).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    className={engSize === sz ? 'active' : ''}
+                    onClick={() => setEngSize(sz)}
+                  >
+                    {ENGINEERING_SHEET_SIZES[sz].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <button type="button" className={`export-option ${mode === 'dxf' ? 'selected' : ''}`} onClick={() => setMode('dxf')}>
+            <div className="export-option-icon"><Layers size={18} /></div>
+            <div>
+              <div className="export-option-title">AutoCAD / OpenRoads Layered DXF (.dxf)</div>
+              <div className="export-option-desc">
+                Pure vector ASCII DXF (1:1 world feet) with 12 NCS/UDOT CAD layers (<code>C-ROAD-CL</code>, <code>C-ROAD-EOP</code>, <code>C-UTIL-*</code>, <code>C-LITE-POLE</code>, <code>C-PROP-ROW</code>, <code>C-ANNO-STA</code>).
+              </div>
+            </div>
+          </button>
 
           <button type="button" className={`export-option ${mode === 'vector_pdf' ? 'selected' : ''}`} onClick={() => setMode('vector_pdf')}>
             <div className="export-option-icon"><FileText size={18} /></div>
@@ -255,13 +358,7 @@ export function ExportModal({
             Cancel
           </button>
           <button id="confirm-export-btn" type="button" className="btn primary" onClick={handleRun} disabled={busy}>
-            {busy
-              ? 'Generating…'
-              : mode === 'svg'
-                ? 'Download SVG'
-                : mode === 'design_json'
-                  ? 'Download .roadmat.json'
-                  : 'Download PDF'}
+            {buttonLabel}
           </button>
         </div>
       </div>

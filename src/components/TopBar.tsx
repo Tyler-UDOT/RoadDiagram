@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   Download,
+  DraftingCompass,
   FileCode2,
   FilePlus2,
   FolderOpen,
@@ -309,6 +310,16 @@ export function TopBar({
         >
           <Layers size={12} />
           Vector
+        </button>
+        <button
+          id="style-engineering-btn"
+          type="button"
+          className={sheet.visualStyle === 'engineering' ? 'active' : ''}
+          onClick={() => onUpdateSheet({ visualStyle: 'engineering' as VisualStyle })}
+          title="Road Engineering Drawing (CAD Plan): high-contrast white paper, UDOT title block, grid, North arrow & callouts"
+        >
+          <DraftingCompass size={12} />
+          CAD Plan
         </button>
       </div>
 

@@ -1877,7 +1877,8 @@ export function RightInspector({
           <div className="insp-section-title">Visual Style &amp; Standards</div>
           <div className="segmented full">
             <button type="button" className={sheet.visualStyle === 'textured' ? 'active' : ''} onClick={() => onUpdateSheet({ visualStyle: 'textured' as VisualStyle })}>Textured</button>
-            <button type="button" className={sheet.visualStyle === 'vector' ? 'active' : ''} onClick={() => onUpdateSheet({ visualStyle: 'vector' as VisualStyle })}>Clean Vector</button>
+            <button type="button" className={sheet.visualStyle === 'vector' ? 'active' : ''} onClick={() => onUpdateSheet({ visualStyle: 'vector' as VisualStyle })}>Vector</button>
+            <button type="button" className={sheet.visualStyle === 'engineering' ? 'active' : ''} onClick={() => onUpdateSheet({ visualStyle: 'engineering' as VisualStyle })}>CAD Plan</button>
           </div>
           <div className="insp-row">
             <span className="insp-label">Standards</span>

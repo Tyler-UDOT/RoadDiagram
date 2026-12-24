@@ -97,7 +97,8 @@ export function normalizeProjectState(parsed: ProjectState): ProjectState {
         Number.isFinite(s.printedLaneWidthIn) && (s.printedLaneWidthIn as number) >= 0.4
           ? (s.printedLaneWidthIn as number)
           : 2.5,
-      visualStyle: s.visualStyle === 'vector' ? 'vector' : 'textured',
+      visualStyle:
+        s.visualStyle === 'vector' || s.visualStyle === 'engineering' ? s.visualStyle : 'textured',
       scaleMode:
         s.scaleMode === 'real_life' || s.scaleMode === 'fit_to_page' || s.scaleMode === 'tabletop'
           ? s.scaleMode

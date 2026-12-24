@@ -1,4 +1,4 @@
-export type VisualStyle = 'textured' | 'vector';
+export type VisualStyle = 'textured' | 'vector' | 'engineering';
 export type StandardsProfile = 'udot' | 'fhwa';
 export type DisplayUnit = 'ft' | 'in';
 export type ScaleMode = 'real_life' | 'fit_to_page' | 'tabletop';

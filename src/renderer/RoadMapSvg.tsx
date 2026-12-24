@@ -24,6 +24,7 @@ import { BomScheduleOverlay, CorridorFeaturesLayer } from './renderCorridorFeatu
 const BLOCK_BUCKET_CACHE = new WeakMap<RoadBlock, Map<string, LayerBuckets>>();
 import { renderCurveBlock } from './renderCurve';
 import { EngineeringOverlaysLayer } from './renderEngineeringOverlays';
+import { EngineeringSheetOverlay } from './renderEngineeringSheet';
 import { renderIntersectionBlock } from './renderIntersection';
 import { renderDdiBlock, renderEntranceRampBlock, renderExitRampBlock } from './renderRamps';
 import { renderRoundaboutBlock } from './renderRoundabout';
@@ -499,7 +500,7 @@ function RoadMapSvgImpl({
           )}
 
           {/* Graphic Scale Bar (calibrated to exact effective printed scale!) */}
-          {sheet.showScaleBar && (
+          {!palette.isEngineering && sheet.showScaleBar && (
             <g transform={`translate(${sbX} ${sbY})`}>
               <rect
                 x={-1.5 * uiScale}
@@ -548,8 +549,8 @@ function RoadMapSvgImpl({
             </g>
           )}
 
-          {/* Scenario Title Block */}
-          {sheet.showTitleBlock && (
+          {/* Scenario Title Block (replaced by full CAD Title Block in Engineering Drawing mode) */}
+          {!palette.isEngineering && sheet.showTitleBlock && (
             <g transform={`translate(${tbX} ${tbY})`}>
               <rect
                 x={0}
@@ -595,16 +596,18 @@ function RoadMapSvgImpl({
             </g>
           )}
 
-          {/* Sheet border */}
-          <rect
-            x={viewBoxX + 0.2 * uiScale}
-            y={viewBoxY + 0.2 * uiScale}
-            width={viewBoxWidthFt - 0.4 * uiScale}
-            height={viewBoxHeightFt - 0.4 * uiScale}
-            fill="none"
-            stroke={palette.isTextured ? 'rgba(26,34,48,0.4)' : '#94A3B8'}
-            strokeWidth={0.35 * uiScale}
-          />
+          {/* Sheet border (replaced by double-line CAD border in Engineering mode) */}
+          {!palette.isEngineering && (
+            <rect
+              x={viewBoxX + 0.2 * uiScale}
+              y={viewBoxY + 0.2 * uiScale}
+              width={viewBoxWidthFt - 0.4 * uiScale}
+              height={viewBoxHeightFt - 0.4 * uiScale}
+              fill="none"
+              stroke={palette.isTextured ? 'rgba(26,34,48,0.4)' : '#94A3B8'}
+              strokeWidth={0.35 * uiScale}
+            />
+          )}
         </g>
       )}
 
@@ -618,11 +621,24 @@ function RoadMapSvgImpl({
 
       {/* PHASE 2 ENGINEERING OVERLAYS: Corridor Centerline Stationing, DM 9.1 QA & AASHTO Swept Paths */}
       <EngineeringOverlaysLayer
-        sheet={sheet}
+        sheet={palette.isEngineering ? { ...sheet, showStationTicks: true } : sheet}
         blocks={blocks}
         connections={connections}
         uiScale={uiScale}
       />
+
+      {/* PHASE 6: UDOT-STYLE ROAD ENGINEERING PLAN SHEET FRAME, AUTO-CALLOUTS & TITLE BLOCK */}
+      {palette.isEngineering && (
+        <EngineeringSheetOverlay
+          sheet={sheet}
+          blocks={blocks}
+          viewBoxX={viewBoxX}
+          viewBoxY={viewBoxY}
+          viewBoxWidthFt={viewBoxWidthFt}
+          viewBoxHeightFt={viewBoxHeightFt}
+          effectiveFeetPerInch={effectiveFeetPerInch}
+        />
+      )}
 
       {/* PHASE 3 MATERIALS / DEVICE SCHEDULE (BOM) STAMP */}
       <BomScheduleOverlay

@@ -22,6 +22,7 @@ import {
   findSnapCandidate,
   reconcileConnections,
 } from './engine/snapAndConnect';
+import { downloadDxfFile } from './export/exportDxf';
 import { downloadSvgFile } from './export/exportSvg';
 import {
   deleteSavedDesign,
@@ -987,9 +988,11 @@ export function App() {
       { id: 'tog-qa', title: `${project.sheet.showEngineeringQa ? 'Hide' : 'Show'} UDOT DM 9.1 Engineering QA Overlay`, subtitle: 'Through-lane tracking lines & seam continuity badges', category: 'View & Tools', keywords: 'qa overlay alignment dm91 check', run: () => handleUpdateSheet({ showEngineeringQa: !project.sheet.showEngineeringQa }) },
       { id: 'tog-sta', title: `${project.sheet.showStationTicks ? 'Hide' : 'Show'} Centerline Stationing (STA 0+00)`, subtitle: 'Corridor station ticks, curve PC/PT & junctions', category: 'View & Tools', keywords: 'station ticks sta pc pt', run: () => handleUpdateSheet({ showStationTicks: !project.sheet.showStationTicks }) },
       { id: 'tog-bom', title: `${project.sheet.showBomTable ? 'Hide' : 'Show'} Materials / BOM Schedule Table`, subtitle: 'Stamp live quantity takeoff onto sheet', category: 'View & Tools', keywords: 'bom quantities schedule materials', run: () => handleUpdateSheet({ showBomTable: !project.sheet.showBomTable }) },
+      { id: 'tog-cad', title: `${project.sheet.visualStyle === 'engineering' ? 'Exit' : 'Switch to'} CAD Plan (Road Engineering Drawing)`, subtitle: 'UDOT civil plan sheet view with border, grid, North arrow, legend & title block', category: 'View & Tools', keywords: 'cad plan engineering drawing blueprint udot title block', run: () => handleUpdateSheet({ visualStyle: project.sheet.visualStyle === 'engineering' ? 'textured' : 'engineering' }) },
       { id: 'tog-mode', title: `Switch to ${project.sheet.uiMode === 'simple' ? 'Engineer' : 'Simple'} Mode`, subtitle: 'Toggle between streamlined and full OpenRoads CAD controls', category: 'View & Tools', keywords: 'simple engineer mode ui', run: () => handleUpdateSheet({ uiMode: project.sheet.uiMode === 'simple' ? 'engineer' : 'simple' }) },
       { id: 'open-wizard', title: 'Open Corridor & Intersection Builder Wizard', subtitle: 'Guided Interstate, Intersection & Rural generator', category: 'View & Tools', keywords: 'wizard builder generator', run: () => setWizardOpen(true) },
-      { id: 'open-export', title: 'Export PDF / SVG / Instructor Kit', subtitle: 'Vector PDF, Textured PDF, Poster Tiled, Cutouts', category: 'View & Tools', keywords: 'export pdf svg print download', run: () => setExportOpen(true) },
+      { id: 'export-dxf', title: 'Export AutoCAD / OpenRoads Layered DXF (.dxf)', subtitle: 'Download 1:1 world-feet CAD drawing across 12 NCS/UDOT layers', category: 'View & Tools', keywords: 'dxf autocad openroads cad export dwg', run: () => { const slug = project.sheet.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'road-diagram'; downloadDxfFile(project, `${slug}.dxf`); notify(`Saved AutoCAD / OpenRoads DXF "${slug}.dxf"`); } },
+      { id: 'open-export', title: 'Export Engineering Plan Set / PDF / DXF / SVG', subtitle: '3-Sheet UDOT Plan Set, CAD Sheet, DXF, Vector/Textured PDF, Cutouts', category: 'View & Tools', keywords: 'export pdf svg dxf plan set print download', run: () => setExportOpen(true) },
     ];
     return [
       ...list,
@@ -1003,15 +1006,13 @@ export function App() {
       })),
     ];
   }, [
-    project.sheet.showEngineeringQa,
-    project.sheet.showStationTicks,
-    project.sheet.showBomTable,
-    project.sheet.uiMode,
+    project,
     handleAddBlock,
     handleAddWorkZone,
     handleAddAsset,
     handleUpdateSheet,
     handleLoadPreset,
+    notify,
   ]);
 
   return (
