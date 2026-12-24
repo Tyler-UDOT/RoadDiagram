@@ -3,6 +3,7 @@ import type {
   ProjectState,
   ScaleMode,
 } from '../types/road';
+import { createId } from '../utils/id';
 
 const AUTOSAVE_KEY = 'roadcraft-ttc-studio-autosave-v1';
 const CUSTOM_BLOCKS_KEY = 'roadcraft-ttc-studio-custom-blocks-v1';
@@ -107,7 +108,13 @@ export function normalizeProjectState(parsed: ProjectState): ProjectState {
       showTitleBlock: s.showTitleBlock ?? true,
       showScaleBar: s.showScaleBar ?? true,
       showStationTicks: s.showStationTicks ?? true,
-      stationIntervalFt: s.stationIntervalFt === 50 ? 50 : 25,
+      stationIntervalFt:
+        s.stationIntervalFt === 25 ||
+        s.stationIntervalFt === 50 ||
+        s.stationIntervalFt === 100 ||
+        s.stationIntervalFt === 200
+          ? s.stationIntervalFt
+          : 50,
       showWorkZones: s.showWorkZones ?? true,
       showTransitionBadges: s.showTransitionBadges ?? true,
       showBreakIndicators: s.showBreakIndicators ?? true,
@@ -115,6 +122,10 @@ export function normalizeProjectState(parsed: ProjectState): ProjectState {
       showRoadsideAssets: s.showRoadsideAssets ?? true,
       showSolutionOverlay: s.showSolutionOverlay ?? false,
       showDimensions: s.showDimensions ?? true,
+      showEngineeringQa: s.showEngineeringQa ?? false,
+      showUtilities: s.showUtilities ?? true,
+      showLighting: s.showLighting ?? true,
+      showBomTable: s.showBomTable ?? false,
       layerVisibility: s.layerVisibility && typeof s.layerVisibility === 'object' ? s.layerVisibility : undefined,
     },
     blocks: validBlocks,
@@ -368,7 +379,7 @@ export function saveDesignToLibrary(
   };
 
   const entry: SavedDesignEntry = {
-    id: existingId || `dsn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    id: existingId || createId('dsn'),
     name: cleanName,
     description: cleanDesc,
     savedAt: new Date().toISOString(),

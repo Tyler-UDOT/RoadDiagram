@@ -1,5 +1,6 @@
 import { Compass, GitFork, Mountain, Sparkles, Wand2, X } from 'lucide-react';
 import { useState } from 'react';
+import { useModalEscape } from '../hooks/useModalEscape';
 import { makeSideSpec } from '../engine/crossSection';
 import { createConnection, reconcileConnections } from '../engine/snapAndConnect';
 import {
@@ -39,6 +40,7 @@ export function CorridorWizardModal({
   onClose,
 }: CorridorWizardModalProps) {
   const [builderTab, setBuilderTab] = useState<BuilderCategory>(initialCategory);
+  useModalEscape(onClose);
 
   // =========================================================================
   // 1. INTERSECTION BUILDER STATE

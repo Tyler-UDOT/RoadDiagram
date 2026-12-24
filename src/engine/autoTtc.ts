@@ -5,6 +5,7 @@ import type {
   RoadsideAssetKind,
   WorkZoneOverlay,
 } from '../types/road';
+import { createId } from '../utils/id';
 import { computeCrossSectionLayout } from './crossSection';
 
 const SIGN_ASSET_KINDS = new Set<RoadsideAssetKind>([
@@ -84,7 +85,7 @@ export function snapAssetToNearestRoadside(
 }
 
 function uid(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return createId(prefix);
 }
 
 /**

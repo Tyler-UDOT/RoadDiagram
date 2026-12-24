@@ -6,6 +6,7 @@ import type {
   TransitionKind,
   TransitionSpec,
 } from '../types/road';
+import { createId } from '../utils/id';
 import { alignProfileToNormal, getEffectiveMedianWidth } from './crossSection';
 import { getBlockPorts, getPortById } from './ports';
 
@@ -407,7 +408,7 @@ export function createConnection(
   if (!pA || !pB) return null;
   const spec = analyzePortTransition(pA, pB, fromBlock, toBlock);
   return {
-    id: id ?? `conn-${fromBlock.id}-${toBlock.id}-${Math.random().toString(36).slice(2, 6)}`,
+    id: id ?? createId(`conn-${fromBlock.id}-${toBlock.id}`),
     fromBlockId: fromBlock.id,
     fromPortId,
     toBlockId: toBlock.id,

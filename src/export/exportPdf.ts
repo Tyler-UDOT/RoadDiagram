@@ -13,28 +13,36 @@ function cloneForVectorPdf(svgElement: SVGSVGElement): SVGSVGElement {
   const uiLayer = clone.querySelector('#interactive-ui-layer');
   if (uiLayer) uiLayer.remove();
 
-  const replaceMap: Record<string, string> = {
-    'url(#pat-asphalt)': UDOT_COLORS.vectorAsphalt,
-    'url(#pat-asphalt-dark)': UDOT_COLORS.vectorShoulder,
-    'url(#pat-concrete)': UDOT_COLORS.vectorSidewalk,
-    'url(#pat-grass)': UDOT_COLORS.vectorGrass,
-    'url(#pat-apron)': UDOT_COLORS.vectorApron,
-    'url(#pat-water)': '#7CC0E2',
-    'url(#pat-rock)': '#C2AA96',
-    'url(#pat-gravel)': '#CEC6B8',
-    'url(#pat-workzone-hatch)': 'rgba(240, 106, 26, 0.22)',
+  const replaceMap: Record<string, { color: string; opacity?: string }> = {
+    'url(#pat-asphalt)': { color: UDOT_COLORS.vectorAsphalt },
+    'url(#pat-asphalt-dark)': { color: UDOT_COLORS.vectorShoulder },
+    'url(#pat-concrete)': { color: UDOT_COLORS.vectorSidewalk },
+    'url(#pat-grass)': { color: UDOT_COLORS.vectorGrass },
+    'url(#pat-apron)': { color: UDOT_COLORS.vectorApron },
+    'url(#pat-water)': { color: '#7CC0E2' },
+    'url(#pat-rock)': { color: '#C2AA96' },
+    'url(#pat-gravel)': { color: '#CEC6B8' },
+    'url(#pat-workzone-hatch)': { color: '#F06A1A', opacity: '0.22' },
   };
 
   clone.querySelectorAll('[fill]').forEach((el) => {
     const f = el.getAttribute('fill');
     if (f && replaceMap[f]) {
-      el.setAttribute('fill', replaceMap[f]);
+      el.setAttribute('fill', replaceMap[f].color);
+      if (replaceMap[f].opacity) el.setAttribute('fill-opacity', replaceMap[f].opacity);
     }
   });
 
-  // Remove pattern defs so svg2pdf ignores them cleanly
-  const defs = clone.querySelector('defs');
-  if (defs) defs.remove();
+  clone.querySelectorAll('[stroke]').forEach((el) => {
+    const s = el.getAttribute('stroke');
+    if (s && replaceMap[s]) {
+      el.setAttribute('stroke', replaceMap[s].color);
+      if (replaceMap[s].opacity) el.setAttribute('stroke-opacity', replaceMap[s].opacity);
+    }
+  });
+
+  // Remove only <pattern> defs so svg2pdf ignores unsupported raster patterns while preserving <marker>/<clipPath>
+  clone.querySelectorAll('defs pattern').forEach((p) => p.remove());
 
   return clone;
 }

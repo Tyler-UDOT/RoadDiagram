@@ -4,6 +4,7 @@ import type {
   UtilityRunConfig,
   WorkZoneOverlay,
 } from '../types/road';
+import { createId } from '../utils/id';
 import { computeCrossSectionLayout } from './crossSection';
 import { getCurveExitLocal } from './ports';
 
@@ -85,7 +86,7 @@ export const APWA_UTILITY_META: Record<UtilityKind, ApwaUtilityMeta> = {
 };
 
 function makeUtilId(prefix: string): string {
-  return `util-${prefix}-${Math.random().toString(36).slice(2, 6)}`;
+  return createId(`util-${prefix}`);
 }
 
 /**
@@ -252,6 +253,53 @@ export function detectUtilityConflicts(
     const rad = ((block.rotation || 0) * Math.PI) / 180;
     const cosR = Math.cos(rad);
     const sinR = Math.sin(rad);
+
+    if (block.type === 'curve') {
+      const c = getCurveExitLocal(block);
+      const cy = c.dir * c.radius;
+      const halfSweep = c.sweepRad / 2;
+      const a0 = c.dir === 1 ? -Math.PI / 2 - halfSweep : Math.PI / 2 + halfSweep;
+      const a1 = c.dir === 1 ? -Math.PI / 2 + halfSweep : Math.PI / 2 - halfSweep;
+      const aMin = Math.min(a0, a1);
+      const aMax = Math.max(a0, a1);
+
+      for (const wz of digZones) {
+        const dx = wz.x - block.x;
+        const dy = wz.y - block.y;
+        const lx = dx * cosR + dy * sinR;
+        const ly = -dx * sinR + dy * cosR;
+        const wzRad = Math.max(4, Math.max(wz.widthFt, wz.heightFt) / 2);
+
+        const relX = lx;
+        const relY = ly - cy;
+        const distFromCenter = Math.hypot(relX, relY);
+        const angle = Math.atan2(relY, relX);
+        const angMargin = wzRad / Math.max(12, c.radius);
+        if (angle < aMin - angMargin || angle > aMax + angMargin) continue;
+
+        for (const u of utils) {
+          const rUtil = c.radius - c.dir * u.offsetFt;
+          if (rUtil <= 4) continue;
+          if (Math.abs(distFromCenter - rUtil) <= wzRad + 1.5) {
+            const clampedAng = Math.max(aMin, Math.min(aMax, angle));
+            const cxLocal = rUtil * Math.cos(clampedAng);
+            const cyLocal = cy + rUtil * Math.sin(clampedAng);
+            const worldX = block.x + cxLocal * cosR - cyLocal * sinR;
+            const worldY = block.y + cxLocal * sinR + cyLocal * cosR;
+            conflicts.push({
+              id: `conf-${block.id}-${wz.id}-${u.id}`,
+              blockId: block.id,
+              workZoneId: wz.id,
+              utility: u,
+              worldX,
+              worldY,
+              message: `811 CONFLICT: ${u.label} (${u.sueLevel})`,
+            });
+          }
+        }
+      }
+      continue;
+    }
 
     for (const wz of digZones) {
       // Transform work zone center into block local coords

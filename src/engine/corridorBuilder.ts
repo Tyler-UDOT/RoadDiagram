@@ -6,6 +6,7 @@ import type {
   PortId,
   RoadBlock,
 } from '../types/road';
+import { createId } from '../utils/id';
 import { alignProfileToNormal, cloneProfile } from './crossSection';
 import { defaultLeg } from './intersectionGeometry';
 import { getPortById } from './ports';
@@ -180,7 +181,7 @@ function normAngle(deg: number): number {
 }
 
 function makeUid(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return createId(prefix);
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useModalEscape } from '../hooks/useModalEscape';
 import { type BuilderCategory, PRESETS, searchPresets } from '../standards/presets';
 
 interface GettingStartedModalProps {
@@ -67,6 +68,7 @@ export function GettingStartedModal({
 }: GettingStartedModalProps) {
   const [activeCategory, setActiveCategory] = useState<BuilderCategory>('interstate');
   const [searchQuery, setSearchQuery] = useState('');
+  useModalEscape(onStartBlank);
 
   const activeMeta = CATEGORY_CARDS.find((c) => c.id === activeCategory)!;
   const visiblePresets = searchPresets(searchQuery, activeCategory);

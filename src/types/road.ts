@@ -505,7 +505,7 @@ export interface SheetSettings {
   defaultDwsColor: DwsColor;
   showScaleBar: boolean;
   showStationTicks: boolean;
-  stationIntervalFt: 25 | 50;
+  stationIntervalFt: 25 | 50 | 100 | 200;
   showTitleBlock: boolean;
   showWorkZones: boolean;
   showTransitionBadges: boolean;

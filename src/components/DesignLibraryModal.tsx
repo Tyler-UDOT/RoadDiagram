@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useModalEscape } from '../hooks/useModalEscape';
 import {
   loadDesignFile,
   parseDesignJson,
@@ -78,6 +79,7 @@ export function DesignLibraryModal({
   onNotify,
 }: DesignLibraryModalProps) {
   const [tab, setTab] = useState<DesignModalTab>(initialPendingImport ? 'import' : initialTab);
+  useModalEscape(onClose);
   const [designName, setDesignName] = useState(project.sheet.title || 'Untitled Road Diagram');
   const [designNotes, setDesignNotes] = useState(project.sheet.subtitle || '');
   const [includeMyBlocks, setIncludeMyBlocks] = useState(true);

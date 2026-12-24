@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { computeEffectiveSheetScale } from '../engine/scaleEngine';
+import { useModalEscape } from '../hooks/useModalEscape';
 import {
   exportInstructorKeyPdf,
   exportScaledCutoutSheetPdf,
@@ -52,6 +53,7 @@ export function ExportModal({
   onNotify,
 }: ExportModalProps) {
   const { sheet } = project;
+  useModalEscape(onClose);
   const eff = computeEffectiveSheetScale(
     sheet,
     project.blocks,

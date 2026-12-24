@@ -37,10 +37,6 @@ export function CommandPaletteModal({
       .slice(0, 24);
   }, [actions, query]);
 
-  useEffect(() => {
-    setActiveIdx(0);
-  }, [query]);
-
   const execute = (act: CommandPaletteAction | undefined) => {
     if (!act) return;
     act.run();
@@ -82,7 +78,10 @@ export function CommandPaletteModal({
             type="text"
             placeholder="Search blocks, signs, presets, QA overlay, export… (↑↓ Enter)"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIdx(0);
+            }}
             aria-label="Search commands and roadway items"
           />
           <button type="button" className="btn icon-only" onClick={onClose} aria-label="Close command palette">

@@ -69,6 +69,9 @@ import type {
   WorkZoneOverlay,
 } from './types/road';
 
+const EMPTY_ASSETS: RoadsideAsset[] = [];
+const EMPTY_DIMENSIONS: DimensionCallout[] = [];
+
 export function App() {
   const [priorAutosave] = useState<ProjectState | null>(() => {
     const saved = readAutosave();
@@ -102,8 +105,8 @@ export function App() {
   const fileDragCounterRef = useRef(0);
   const allowAutosaveRef = useRef(false);
 
-  const assets = project.assets ?? [];
-  const dimensions = project.dimensions ?? [];
+  const assets = project.assets ?? EMPTY_ASSETS;
+  const dimensions = project.dimensions ?? EMPTY_DIMENSIONS;
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -988,17 +991,17 @@ export function App() {
       { id: 'open-wizard', title: 'Open Corridor & Intersection Builder Wizard', subtitle: 'Guided Interstate, Intersection & Rural generator', category: 'View & Tools', keywords: 'wizard builder generator', run: () => setWizardOpen(true) },
       { id: 'open-export', title: 'Export PDF / SVG / Instructor Kit', subtitle: 'Vector PDF, Textured PDF, Poster Tiled, Cutouts', category: 'View & Tools', keywords: 'export pdf svg print download', run: () => setExportOpen(true) },
     ];
-    for (const p of PRESETS) {
-      list.push({
+    return [
+      ...list,
+      ...PRESETS.map((p): CommandPaletteAction => ({
         id: `preset-${p.id}`,
         title: `Load Preset: ${p.name}${p.city ? ` (${p.city})` : ''}`,
         subtitle: p.description,
         category: 'Preset',
         keywords: `preset ${p.category} ${p.name} ${p.city ?? ''} ${p.tags.join(' ')}`,
         run: () => handleLoadPreset(p.id),
-      });
-    }
-    return list;
+      })),
+    ];
   }, [
     project.sheet.showEngineeringQa,
     project.sheet.showStationTicks,

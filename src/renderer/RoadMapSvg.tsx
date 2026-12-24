@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useMemo } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { computeCrossSectionLayout } from '../engine/crossSection';
 import { getBlockPorts } from '../engine/ports';
@@ -100,9 +100,6 @@ function RoadMapSvgImpl({
     () => computeEffectiveSheetScale(sheet, blocks, workZones, assets, dimensions),
     [sheet, blocks, workZones, assets, dimensions],
   );
-  const onSelectRef = useRef(onSelect);
-  onSelectRef.current = onSelect;
-  const hasOnSelect = !!onSelect;
   const selConnId = selection?.type === 'connection' ? selection.id : null;
   const {
     viewBoxX,
@@ -119,14 +116,22 @@ function RoadMapSvgImpl({
 
   const vis = (layer: LayerKey) => sheet.layerVisibility?.[layer] !== false;
 
+  const {
+    standardsProfile,
+    defaultDwsColor,
+    scaleMode,
+    showBreakIndicators,
+    showRealDistanceCallouts,
+  } = sheet;
+
   const buckets = useMemo(() => {
     const buckets = createEmptyBuckets();
     const ctx: RenderContext = {
-      standardsProfile: sheet.standardsProfile,
-      defaultDwsColor: sheet.defaultDwsColor,
-      scaleMode: sheet.scaleMode,
-      showBreakIndicators: sheet.showBreakIndicators,
-      showRealDistanceCallouts: sheet.showRealDistanceCallouts,
+      standardsProfile,
+      defaultDwsColor,
+      scaleMode,
+      showBreakIndicators,
+      showRealDistanceCallouts,
       forExport,
     };
     const cacheKey = `${palette.style}|${ctx.standardsProfile}|${ctx.defaultDwsColor}|${ctx.scaleMode}|${ctx.showBreakIndicators ? 1 : 0}|${ctx.showRealDistanceCallouts ? 1 : 0}|${forExport ? 1 : 0}`;
@@ -142,7 +147,7 @@ function RoadMapSvgImpl({
         buckets,
         ctx,
         selConnId === conn.id,
-        hasOnSelect ? () => onSelectRef.current?.({ type: 'connection', id: conn.id }) : undefined,
+        onSelect ? () => onSelect({ type: 'connection', id: conn.id }) : undefined,
       );
     }
 
@@ -215,8 +220,19 @@ function RoadMapSvgImpl({
     }
 
     return buckets;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blocks, connections, sheet, palette, selConnId, hasOnSelect, forExport]);
+  }, [
+    blocks,
+    connections,
+    standardsProfile,
+    defaultDwsColor,
+    scaleMode,
+    showBreakIndicators,
+    showRealDistanceCallouts,
+    palette,
+    selConnId,
+    onSelect,
+    forExport,
+  ]);
 
   const occupiedPorts = new Set<string>();
   for (const c of connections) {

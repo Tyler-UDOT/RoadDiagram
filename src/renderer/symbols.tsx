@@ -888,3 +888,16 @@ export function BreakIndicator({
     </g>
   );
 }
+
+/**
+ * MUTCD Type 3 Bridge-End Hazard Object Marker (OM-3L / OM-3R, Sec. 2C.63)
+ */
+export function BridgeObjectMarker({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x={-1.1} y={-1.35} width={2.2} height={2.7} rx={0.25} fill="#F5C400" stroke="#1A2230" strokeWidth={0.22} />
+      <line x1={-0.85} y1={-0.85} x2={0.85} y2={0.15} stroke="#1A2230" strokeWidth={0.42} />
+      <line x1={-0.85} y1={0.15} x2={0.85} y2={1.1} stroke="#1A2230" strokeWidth={0.42} />
+    </g>
+  );
+}

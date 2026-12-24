@@ -184,43 +184,71 @@ export function computeCorridorStationing(
   connections: Connection[],
 ): Map<string, CorridorStationEntry> {
   const result = new Map<string, CorridorStationEntry>();
+  if (blocks.length === 0) return result;
   const blockMap = new Map<string, RoadBlock>(blocks.map((b) => [b.id, b]));
-  const incomingCount = new Map<string, number>();
-  const outgoing = new Map<string, Connection[]>();
+  const adj = new Map<string, Array<{ peerId: string; conn: Connection }>>();
 
   for (const c of connections) {
-    incomingCount.set(c.toBlockId, (incomingCount.get(c.toBlockId) ?? 0) + 1);
-    const list = outgoing.get(c.fromBlockId) ?? [];
-    list.push(c);
-    outgoing.set(c.fromBlockId, list);
+    if (!blockMap.has(c.fromBlockId) || !blockMap.has(c.toBlockId)) continue;
+    const listA = adj.get(c.fromBlockId) ?? [];
+    listA.push({ peerId: c.toBlockId, conn: c });
+    adj.set(c.fromBlockId, listA);
+
+    const listB = adj.get(c.toBlockId) ?? [];
+    listB.push({ peerId: c.fromBlockId, conn: c });
+    adj.set(c.toBlockId, listB);
   }
 
-  const roots = blocks.filter((b) => (incomingCount.get(b.id) ?? 0) === 0);
-  const queue: Array<{ id: string; startFt: number }> = roots.map((r) => ({
-    id: r.id,
-    startFt: r.stationStartFt ?? 0,
-  }));
+  // Group into undirected connected components so west-port extensions and reversed links are always stationed
+  const seenComp = new Set<string>();
+  for (const b of blocks) {
+    if (seenComp.has(b.id)) continue;
+    const compIds: string[] = [];
+    const compQueue: string[] = [b.id];
+    seenComp.add(b.id);
+    while (compQueue.length > 0) {
+      const cid = compQueue.shift()!;
+      compIds.push(cid);
+      for (const edge of adj.get(cid) ?? []) {
+        if (!seenComp.has(edge.peerId)) {
+          seenComp.add(edge.peerId);
+          compQueue.push(edge.peerId);
+        }
+      }
+    }
 
-  while (queue.length > 0) {
-    const { id, startFt } = queue.shift()!;
-    if (result.has(id)) continue;
-    const b = blockMap.get(id);
-    if (!b) continue;
+    // Pick root: explicit stationStartFt first, otherwise westernmost endpoint (degree <= 1), else westernmost block
+    const compBlocks = compIds.map((id) => blockMap.get(id)!).filter(Boolean);
+    const explicitRoot = compBlocks.find((cb) => cb.stationStartFt !== undefined);
+    const endpoints = compBlocks.filter((cb) => (adj.get(cb.id)?.length ?? 0) <= 1);
+    const pool = endpoints.length > 0 ? endpoints : compBlocks;
+    const root =
+      explicitRoot ??
+      pool.reduce((best, cur) => (cur.x < best.x || (cur.x === best.x && cur.y < best.y) ? cur : best));
 
-    const len = b.realLengthFt ?? b.length;
-    const endFt = startFt + len;
-    result.set(id, {
-      blockId: id,
-      stationStartFt: startFt,
-      stationEndFt: endFt,
-      startLabel: formatStation(startFt),
-      endLabel: formatStation(endFt),
-    });
+    const queue: Array<{ id: string; startFt: number }> = [
+      { id: root.id, startFt: root.stationStartFt ?? 0 },
+    ];
+    while (queue.length > 0) {
+      const { id, startFt } = queue.shift()!;
+      if (result.has(id)) continue;
+      const cur = blockMap.get(id);
+      if (!cur) continue;
 
-    for (const c of outgoing.get(id) ?? []) {
-      const gap = c.customLengthFt ?? c.spec.recommendedLengthFt ?? 0;
-      if (!result.has(c.toBlockId)) {
-        queue.push({ id: c.toBlockId, startFt: endFt + gap });
+      const len = cur.realLengthFt ?? cur.length;
+      const endFt = startFt + len;
+      result.set(id, {
+        blockId: id,
+        stationStartFt: startFt,
+        stationEndFt: endFt,
+        startLabel: formatStation(startFt),
+        endLabel: formatStation(endFt),
+      });
+
+      for (const edge of adj.get(id) ?? []) {
+        if (result.has(edge.peerId)) continue;
+        const gap = edge.conn.customLengthFt ?? edge.conn.spec.recommendedLengthFt ?? 0;
+        queue.push({ id: edge.peerId, startFt: endFt + gap });
       }
     }
   }
