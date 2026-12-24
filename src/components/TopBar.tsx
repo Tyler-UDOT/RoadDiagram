@@ -5,6 +5,7 @@ import {
   FilePlus2,
   FolderOpen,
   Layers,
+  MapPin,
   PanelLeft,
   PanelRight,
   Redo2,
@@ -14,9 +15,10 @@ import {
   Sparkles,
   Undo2,
   Wand2,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { PRESETS } from '../standards/presets';
+import { PRESETS, searchPresets } from '../standards/presets';
 import type {
   DisplayUnit,
   ScaleMode,
@@ -71,18 +73,33 @@ export function TopBar({
   onQuickExportSvg,
 }: TopBarProps) {
   const [sheetPopOpen, setSheetPopOpen] = useState(false);
+  const [presetPopOpen, setPresetPopOpen] = useState(false);
+  const [presetQuery, setPresetQuery] = useState('');
   const popRef = useRef<HTMLDivElement>(null);
+  const presetPopRef = useRef<HTMLDivElement>(null);
+  const presetInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!sheetPopOpen) return;
+    if (!sheetPopOpen && !presetPopOpen) return;
     const onDocClick = (e: MouseEvent) => {
-      if (popRef.current && !popRef.current.contains(e.target as Node)) {
+      if (sheetPopOpen && popRef.current && !popRef.current.contains(e.target as Node)) {
         setSheetPopOpen(false);
+      }
+      if (presetPopOpen && presetPopRef.current && !presetPopRef.current.contains(e.target as Node)) {
+        setPresetPopOpen(false);
       }
     };
     window.addEventListener('mousedown', onDocClick);
     return () => window.removeEventListener('mousedown', onDocClick);
-  }, [sheetPopOpen]);
+  }, [sheetPopOpen, presetPopOpen]);
+
+  useEffect(() => {
+    if (presetPopOpen) {
+      setTimeout(() => presetInputRef.current?.focus(), 20);
+    }
+  }, [presetPopOpen]);
+
+  const filteredPresets = searchPresets(presetQuery);
 
   const unitFactor = sheet.displayUnit === 'ft' ? 12 : 1;
   const dispW = Number((sheet.widthIn / unitFactor).toFixed(2));
@@ -129,7 +146,7 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Getting Started + Presets + Guided Builder + Ctrl+K Quick Search */}
+      {/* Getting Started + Searchable Presets + Guided Builder + Ctrl+K Quick Search */}
       <div className="topbar-group">
         <button
           id="open-getting-started-btn"
@@ -141,44 +158,111 @@ export function TopBar({
         >
           <FilePlus2 size={13} color="var(--accent)" />
         </button>
-        <select
-          id="preset-select"
-          className="topbar-select"
-          style={{ width: 112 }}
-          aria-label="Load roadway preset"
-          defaultValue=""
-          onChange={(e) => {
-            if (e.target.value) {
-              onLoadPreset(e.target.value);
-              e.target.value = '';
-            }
-          }}
-        >
-          <option value="" disabled>
-            Presets ({PRESETS.length})…
-          </option>
-          <optgroup label="Interstate">
-            {PRESETS.filter((p) => p.category === 'interstate').map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Intersection">
-            {PRESETS.filter((p) => p.category === 'intersection').map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Rural Highway">
-            {PRESETS.filter((p) => p.category === 'rural_highway').map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </optgroup>
-        </select>
+        <div className="topbar-popover-wrap" ref={presetPopRef}>
+          <button
+            id="preset-select-btn"
+            type="button"
+            className={`btn ${presetPopOpen ? 'primary' : ''}`}
+            onClick={() => setPresetPopOpen((v) => !v)}
+            aria-expanded={presetPopOpen}
+            aria-label="Search and load roadway presets"
+          >
+            <span>Presets ({PRESETS.length})</span>
+            <ChevronDown size={11} />
+          </button>
+          {presetPopOpen && (
+            <div
+              className="topbar-popover"
+              style={{ width: 320, left: 0, right: 'auto', padding: 8, maxHeight: 420, display: 'flex', flexDirection: 'column', gap: 6 }}
+              role="dialog"
+              aria-label="Search roadway presets by intersection or city"
+            >
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <Search size={13} style={{ position: 'absolute', left: 9, color: 'var(--ink-muted)', pointerEvents: 'none' }} />
+                <input
+                  ref={presetInputRef}
+                  id="topbar-preset-search"
+                  type="text"
+                  className="insp-input"
+                  style={{ width: '100%', paddingLeft: 28, paddingRight: presetQuery ? 26 : 8, height: 28, fontSize: 12 }}
+                  placeholder="Search by intersection or city…"
+                  value={presetQuery}
+                  onChange={(e) => setPresetQuery(e.target.value)}
+                />
+                {presetQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear preset search"
+                    onClick={() => setPresetQuery('')}
+                    style={{ position: 'absolute', right: 6, border: 'none', background: 'transparent', color: 'var(--ink-muted)', cursor: 'pointer', display: 'flex', padding: 2 }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+              <div style={{ overflowY: 'auto', maxHeight: 350, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                {filteredPresets.length === 0 ? (
+                  <div style={{ padding: '14px 8px', textAlign: 'center', fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                    No presets matched &ldquo;{presetQuery}&rdquo;
+                  </div>
+                ) : (
+                  (['intersection', 'interstate', 'rural_highway'] as const).map((cat) => {
+                    const items = filteredPresets.filter((p) => p.category === cat);
+                    if (items.length === 0) return null;
+                    const catLabel =
+                      cat === 'intersection'
+                        ? 'Intersections'
+                        : cat === 'interstate'
+                          ? 'Interstates & Interchanges'
+                          : 'Rural Highways';
+                    return (
+                      <div key={cat} style={{ marginBottom: 4 }}>
+                        <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-muted)', padding: '4px 6px 2px' }}>
+                          {catLabel} ({items.length})
+                        </div>
+                        {items.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              onLoadPreset(p.id);
+                              setPresetPopOpen(false);
+                              setPresetQuery('');
+                            }}
+                            style={{
+                              width: '100%',
+                              textAlign: 'left',
+                              border: 'none',
+                              background: 'transparent',
+                              padding: '5px 7px',
+                              borderRadius: 6,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 1,
+                              color: 'var(--ink)',
+                            }}
+                            className="preset-pop-item"
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                              <span style={{ fontSize: 12, fontWeight: 600 }}>{p.name}</span>
+                              {p.city && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10, fontWeight: 600, color: 'var(--accent)', whiteSpace: 'nowrap' }}>
+                                  <MapPin size={9} />
+                                  {p.city}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </div>
         <button
           id="open-wizard-btn"
           type="button"

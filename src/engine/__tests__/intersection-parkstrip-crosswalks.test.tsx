@@ -184,8 +184,8 @@ describe('Intersection Opposing-Leg Lane Sync, Grass Park Strips & 9 Crosswalk T
     expect(outputs.get('bike_crossbike')).toContain(UDOT_COLORS.bikeGreen);
   });
 
-  it('builds and renders all 7 real Utah intersection presets cleanly with channelized slip lanes and skewed CFI', async () => {
-    const { PRESETS } = await import('../../standards/presets');
+  it('builds and renders all 17 real Utah intersection presets cleanly and supports city & road search', async () => {
+    const { PRESETS, searchPresets } = await import('../../standards/presets');
     const realIds = [
       'bangerter-3500s-cfi',
       'i15-n-hill-field-spui',
@@ -194,11 +194,22 @@ describe('Intersection Opposing-Leg Lane Sync, Grass Park Strips & 9 Crosswalk T
       'harrison-blvd-sr203-1550e',
       'us89-skyline-dr',
       'harrison-blvd-36th-st-ogx',
+      'sr118-i70bus-w1300s-richfield',
+      'w-telegraph-green-spring-washington',
+      'i15-st-george-blvd-ddi',
+      'us189-university-pkwy-provo',
+      's-state-st-e-university-pkwy-orem',
+      'us191-main-st-vernal-ave-vernal',
+      'us6-carbon-ave-diamond-price',
+      'us6-us191-westwood-blvd-diamond-price',
+      'us191-arches-entrance-moab',
+      'us191-main-st-w100n-moab',
     ];
 
     for (const id of realIds) {
       const preset = PRESETS.find((p) => p.id === id);
       expect(preset, `preset ${id} exists`).toBeTruthy();
+      expect(preset!.city, `preset ${id} has city`).toBeTruthy();
       const proj = preset!.build();
       expect(proj.blocks.length, `preset ${id} has blocks`).toBeGreaterThanOrEqual(2);
       const svg = renderToStaticMarkup(
@@ -214,5 +225,19 @@ describe('Intersection Opposing-Leg Lane Sync, Grass Park Strips & 9 Crosswalk T
       expect(svg, `${id} no Infinity`).not.toContain('Infinity');
       expect(svg, `${id} no undefined`).not.toContain('undefined');
     }
+
+    // Verify city & road search
+    expect(searchPresets('Moab').map((p) => p.id)).toEqual(
+      expect.arrayContaining(['us191-arches-entrance-moab', 'us191-main-st-w100n-moab']),
+    );
+    expect(searchPresets('Price').map((p) => p.id)).toEqual(
+      expect.arrayContaining(['us6-carbon-ave-diamond-price', 'us6-us191-westwood-blvd-diamond-price']),
+    );
+    expect(searchPresets('Layton').map((p) => p.id)).toEqual(
+      expect.arrayContaining(['i15-n-hill-field-spui', 'main-st-hill-field-rd']),
+    );
+    expect(searchPresets('St. George').map((p) => p.id)).toContain('i15-st-george-blvd-ddi');
+    expect(searchPresets('Skyline Dr').map((p) => p.id)).toContain('us89-skyline-dr');
+    expect(searchPresets('West Valley City').map((p) => p.id)).toContain('bangerter-3500s-cfi');
   });
 });

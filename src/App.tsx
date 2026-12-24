@@ -991,10 +991,10 @@ export function App() {
     for (const p of PRESETS) {
       list.push({
         id: `preset-${p.id}`,
-        title: `Load Preset: ${p.name}`,
+        title: `Load Preset: ${p.name}${p.city ? ` (${p.city})` : ''}`,
         subtitle: p.description,
         category: 'Preset',
-        keywords: `preset ${p.category} ${p.name}`,
+        keywords: `preset ${p.category} ${p.name} ${p.city ?? ''} ${p.tags.join(' ')}`,
         run: () => handleLoadPreset(p.id),
       });
     }

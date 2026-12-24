@@ -680,9 +680,23 @@ export interface PresetMeta {
   id: string;
   category: BuilderCategory;
   name: string;
+  city?: string;
   description: string;
   tags: string[];
   build: () => ProjectState;
+}
+
+/**
+ * Filters presets by intersection name, road name, city, tags, or description.
+ */
+export function searchPresets(query: string, category?: BuilderCategory): PresetMeta[] {
+  const q = query.trim().toLowerCase();
+  return PRESETS.filter((p) => {
+    if (category && !q && p.category !== category) return false;
+    if (!q) return true;
+    const hay = `${p.name} ${p.city ?? ''} ${p.description} ${p.tags.join(' ')} ${p.category}`.toLowerCase();
+    return q.split(/\s+/).every((tok) => hay.includes(tok));
+  });
 }
 
 export const PRESETS: PresetMeta[] = [
@@ -1302,14 +1316,15 @@ export const PRESETS: PresetMeta[] = [
   },
 
   // =========================================================================
-  // REAL UTAH INTERSECTION PRESETS (7 — Modeled from Aerial Field Studies)
+  // REAL UTAH INTERSECTION PRESETS (17 — Modeled from Aerial Field Studies)
   // =========================================================================
   {
     id: 'bangerter-3500s-cfi',
     category: 'intersection',
     name: 'Bangerter Hwy & 3500 S (CFI)',
+    city: 'West Valley City',
     description: 'Skewed Displaced Left-Turn CFI on Bangerter Hwy (SR-154) & 3500 S in West Valley City with channelized right-turn slip lanes',
-    tags: ['Real Utah', 'CFI / DLT', 'Skewed', 'Slip Lanes'],
+    tags: ['West Valley City', 'CFI / DLT', 'Skewed', 'Slip Lanes'],
     build: () => {
       const appW = createDefaultBlock('urban_street', 48, 60);
       appW.length = 68;
@@ -1348,7 +1363,7 @@ export const PRESETS: PresetMeta[] = [
       return {
         version: 1,
         sheet: defaultSheetSettings({
-          title: 'Bangerter Hwy (SR-154) & 3500 S — Continuous Flow Intersection',
+          title: 'Bangerter Hwy (SR-154) & 3500 S — West Valley City, UT',
           subtitle: 'Skewed Displaced Left-Turn (CFI) · Raised Channelizing Islands · Channelized Right-Turn Slip Lanes',
           scaleMode: 'fit_to_page',
           visualStyle: 'textured',
@@ -1365,8 +1380,9 @@ export const PRESETS: PresetMeta[] = [
     id: 'i15-n-hill-field-spui',
     category: 'interstate',
     name: 'I-15 & N Hill Field Rd (SPUI)',
+    city: 'Layton',
     description: 'Single-Point Urban Interchange at I-15 & N Hill Field Rd in Layton with 4 landscaped pork-chop right-turn channelizing islands',
-    tags: ['Real Utah', 'I-15 SPUI', 'Pork-Chop Islands', 'Layton'],
+    tags: ['Layton', 'I-15 SPUI', 'Pork-Chop Islands'],
     build: () => {
       const appW = createDefaultBlock('urban_street', 50, 60);
       appW.length = 72;
@@ -1403,7 +1419,7 @@ export const PRESETS: PresetMeta[] = [
       return {
         version: 1,
         sheet: defaultSheetSettings({
-          title: 'I-15 & N Hill Field Rd — Single-Point Urban Interchange (SPUI)',
+          title: 'I-15 & N Hill Field Rd (SPUI) — Layton, UT',
           subtitle: 'UDOT SPUI · Sweeping Opposing Left-Turn Guides · 4 Triangular Pork-Chop Right-Turn Islands',
           scaleMode: 'fit_to_page',
           visualStyle: 'textured',
@@ -1420,8 +1436,9 @@ export const PRESETS: PresetMeta[] = [
     id: 'main-st-hill-field-rd',
     category: 'intersection',
     name: 'Main St & Hill Field Rd',
+    city: 'Layton',
     description: 'High-volume 4-way urban arterial intersection in Layton with dual/single left-turn bays, right-turn pockets, parallel crosswalks & grass park strips',
-    tags: ['Real Utah', '4-Way Arterial', 'Parallel X-Walk', 'Park Strip'],
+    tags: ['Layton', '4-Way Arterial', 'Parallel X-Walk', 'Park Strip'],
     build: () => {
       const inter = createDefaultBlock('intersection_4way', 180, 62);
       inter.length = 148;
@@ -1446,7 +1463,7 @@ export const PRESETS: PresetMeta[] = [
       return {
         version: 1,
         sheet: defaultSheetSettings({
-          title: 'Main St & Hill Field Rd — 4-Way Urban Arterial',
+          title: 'Main St & Hill Field Rd — Layton, UT',
           subtitle: 'Dual/Single Left-Turn Bays · Right-Turn Pockets · Parallel Crosswalks · 6\' Grass Utility Park Strips',
           scaleMode: 'fit_to_page',
           visualStyle: 'textured',
@@ -1463,10 +1480,10 @@ export const PRESETS: PresetMeta[] = [
     id: 'harrison-blvd-3850s-dixon-pkwy',
     category: 'intersection',
     name: 'Harrison Blvd & E 3850 S / Dixon Pkwy',
-    description: 'Weber State University compound junction: Harrison Blvd T-intersection with bike lanes linked via E 3850 S directly into the 4-leg Dixon Pkwy roundabout',
-    tags: ['Real Utah', 'T-Int + Roundabout', 'Bike Lanes', 'WSU'],
+    city: 'Ogden',
+    description: 'Weber State University compound junction in Ogden: Harrison Blvd T-intersection with bike lanes linked via E 3850 S into the 4-leg Dixon Pkwy roundabout',
+    tags: ['Ogden', 'T-Int + Roundabout', 'Bike Lanes', 'WSU'],
     build: () => {
-      // Harrison Blvd runs N-S (rotation = 90°), T-stem E 3850 S branches East (local north rotated +90° -> world East!)
       const tInt = createDefaultBlock('intersection_t', 100, 62);
       tInt.length = 128;
       tInt.rotation = 90;
@@ -1495,16 +1512,12 @@ export const PRESETS: PresetMeta[] = [
       const cRbt = createConnection(link.block, 'east', rbt, 'west', 'c-wsu-rbt');
       if (cRbt) conns.push(cRbt);
 
-      const rec = reconcileConnections(
-        [tInt, link.block, rbt],
-        conns,
-        tInt.id,
-      );
+      const rec = reconcileConnections([tInt, link.block, rbt], conns, tInt.id);
 
       return {
         version: 1,
         sheet: defaultSheetSettings({
-          title: 'Harrison Blvd & E 3850 S / Dixon Pkwy (Weber State)',
+          title: 'Harrison Blvd & E 3850 S / Dixon Pkwy — Ogden, UT',
           subtitle: 'Harrison Blvd Bike-Lane T-Intersection → E 3850 S Connector → 4-Leg Dixon Pkwy Roundabout',
           scaleMode: 'fit_to_page',
           visualStyle: 'textured',
@@ -1521,8 +1534,9 @@ export const PRESETS: PresetMeta[] = [
     id: 'harrison-blvd-sr203-1550e',
     category: 'intersection',
     name: 'Harrison Blvd (SR-203) & S 1550 E',
-    description: 'Channelized Y-split arterial intersection at Harrison Blvd (SR-203) & S 1550 E featuring a large landscaped triangular split island and right-turn slip lane',
-    tags: ['Real Utah', 'SR-203 Split', 'Large Split Island', 'Slip Lane'],
+    city: 'South Ogden',
+    description: 'Channelized Y-split arterial intersection in South Ogden featuring a large landscaped triangular split island and right-turn slip lane',
+    tags: ['South Ogden', 'SR-203 Split', 'Large Split Island', 'Slip Lane'],
     build: () => {
       const inter = createDefaultBlock('intersection_4way', 180, 62);
       inter.length = 176;
@@ -1548,7 +1562,7 @@ export const PRESETS: PresetMeta[] = [
       return {
         version: 1,
         sheet: defaultSheetSettings({
-          title: 'Harrison Blvd (SR-203) & S 1550 E — Channelized Split Intersection',
+          title: 'Harrison Blvd (SR-203) & S 1550 E — South Ogden, UT',
           subtitle: 'Skewed 110° Junction · Large Landscaped Split Island (SR-203) · Channelized Right-Turn Slip Lane',
           scaleMode: 'fit_to_page',
           visualStyle: 'textured',
@@ -1565,8 +1579,9 @@ export const PRESETS: PresetMeta[] = [
     id: 'us89-skyline-dr',
     category: 'intersection',
     name: 'US-89 & Skyline Dr',
-    description: 'Skewed major 4-way arterial intersection on US-89 & Skyline Dr with dual left-turn bays, raised concrete medians & pork-chop right-turn slip lane',
-    tags: ['Real Utah', 'US-89', 'Dual Lefts', 'Pork-Chop Slip'],
+    city: 'South Ogden',
+    description: 'Skewed major 4-way arterial intersection in South Ogden with dual left-turn bays, raised concrete medians & pork-chop right-turn slip lane',
+    tags: ['South Ogden', 'US-89', 'Dual Lefts', 'Pork-Chop Slip'],
     build: () => {
       const inter = createDefaultBlock('intersection_4way', 180, 62);
       inter.length = 168;
@@ -1592,7 +1607,7 @@ export const PRESETS: PresetMeta[] = [
       return {
         version: 1,
         sheet: defaultSheetSettings({
-          title: 'US-89 & Skyline Dr — Skewed Major Arterial Intersection',
+          title: 'US-89 & Skyline Dr — South Ogden, UT',
           subtitle: '6-Lane US-89 · Dual Left-Turn Bays · Pork-Chop Channelized Right-Turn Slip Lane · Raised Medians',
           scaleMode: 'fit_to_page',
           visualStyle: 'textured',
@@ -1609,8 +1624,9 @@ export const PRESETS: PresetMeta[] = [
     id: 'harrison-blvd-36th-st-ogx',
     category: 'intersection',
     name: 'Harrison Blvd & 36th St (OGX BRT)',
-    description: 'UTA OGX Bus Rapid Transit red median crossover station on Harrison Blvd feeding directly into the 36th St 4-way signalized intersection',
-    tags: ['Real Utah', 'UTA OGX BRT', 'Crossover Station', 'Red Bus'],
+    city: 'Ogden',
+    description: 'UTA OGX Bus Rapid Transit red median crossover station on Harrison Blvd in Ogden feeding directly into the 36th St 4-way signalized intersection',
+    tags: ['Ogden', 'UTA OGX BRT', 'Crossover Station', 'Red Bus'],
     build: () => {
       const brt = createDefaultBlock('median_bus_station', 74, 62);
       brt.length = 112;
@@ -1645,8 +1661,532 @@ export const PRESETS: PresetMeta[] = [
       return {
         version: 1,
         sheet: defaultSheetSettings({
-          title: 'Harrison Blvd & 36th St — UTA OGX Median BRT Corridor',
+          title: 'Harrison Blvd & 36th St (OGX BRT) — Ogden, UT',
           subtitle: 'Red Center-Running OGX Busway · Right-Side-Door Crossover Platform · 36th St 4-Way Intersection',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  // --- BATCH 2: 10 STATEWIDE REAL UTAH INTERSECTIONS ---
+  {
+    id: 'sr118-i70bus-w1300s-richfield',
+    category: 'intersection',
+    name: 'SR-118 / I-70 Bus. & W 1300 S',
+    city: 'Richfield',
+    description: 'Skewed 4-way arterial intersection in Richfield with a large triangular channelized right-turn slip lane connecting W 1300 S to I-70 Business Loop',
+    tags: ['Richfield', 'SR-118', 'Large Split Island', 'Skewed'],
+    build: () => {
+      const inter = createDefaultBlock('intersection_4way', 180, 62);
+      inter.length = 172;
+      inter.skewAngleDeg = 105;
+      inter.label = 'SR-118 & W 1300 S';
+      inter.profile.speedLimit = 45;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 5 }),
+        east: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'double_yellow', sidewalkWidth: 5 }),
+        north: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, rightTurnSlipLane: true, slipLaneStyle: 'large_split', crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 5 }),
+        south: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 5 }),
+      };
+
+      const extW = spawnExtensionFromPort(inter, 'west', 'continue_street')!;
+      extW.block.label = 'I-70 Business Loop (West)';
+      extW.block.length = 64;
+      const extE = spawnExtensionFromPort(inter, 'east', 'continue_street')!;
+      extE.block.label = 'W 1300 S (East)';
+      extE.block.length = 64;
+
+      const rec = reconcileConnections([inter, extW.block, extE.block], [extW.connection, extE.connection], inter.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'SR-118 / I-70 Business & W 1300 S — Richfield, UT',
+          subtitle: 'Skewed 105° Junction · Large Channelized Right-Turn Slip Island · TWLTL Arterial Approaches',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'w-telegraph-green-spring-washington',
+    category: 'intersection',
+    name: 'W Telegraph St & Green Spring Dr',
+    city: 'Washington',
+    description: 'High-volume 4-way commercial arterial intersection in Washington with dual left-turn bays, right-turn pockets, parallel crosswalks & grass park strips',
+    tags: ['Washington', '4-Way Arterial', 'Dual Lefts', 'Parallel X-Walk'],
+    build: () => {
+      const inter = createDefaultBlock('intersection_4way', 180, 62);
+      inter.length = 160;
+      inter.skewAngleDeg = 98;
+      inter.label = 'W Telegraph St & Green Spring Dr';
+      inter.profile.speedLimit = 40;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 5 }),
+        east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 5 }),
+        north: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 5 }),
+        south: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 5 }),
+      };
+
+      const extW = spawnExtensionFromPort(inter, 'west', 'continue_street')!;
+      extW.block.label = 'Green Spring Dr (West)';
+      extW.block.length = 64;
+      const extE = spawnExtensionFromPort(inter, 'east', 'continue_street')!;
+      extE.block.label = 'Green Spring Dr (East)';
+      extE.block.length = 64;
+
+      const rec = reconcileConnections([inter, extW.block, extE.block], [extW.connection, extE.connection], inter.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'W Telegraph St & Green Spring Dr — Washington, UT',
+          subtitle: 'Dual Left-Turn Bays · Right-Turn Pockets · Raised Medians · Parallel Crosswalks',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'i15-st-george-blvd-ddi',
+    category: 'interstate',
+    name: 'I-15 & St. George Blvd (DDI)',
+    city: 'St. George',
+    description: 'Diverging Diamond Interchange (Exit 8) at I-15 & St. George Blvd in St. George with left-hand crossover bridge and free-flow ramps',
+    tags: ['St. George', 'I-15 DDI', 'Exit 8', 'Diverging Diamond'],
+    build: () => {
+      const appW = createDefaultBlock('urban_street', 46, 60);
+      appW.length = 66;
+      appW.label = 'St. George Blvd (West)';
+      appW.driveways = [];
+      appW.profile.speedLimit = 40;
+      appW.profile.medianType = 'raised';
+      appW.profile.medianWidth = 6;
+      appW.profile.top = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 4 });
+      appW.profile.bottom = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 4 });
+
+      const ddi = createDefaultBlock('ddi', 180, 60);
+      ddi.length = 172;
+      ddi.label = 'I-15 & St. George Blvd (DDI)';
+      ddi.profile.speedLimit = 40;
+
+      const appE = createDefaultBlock('urban_street', 314, 60);
+      appE.length = 66;
+      appE.label = 'St. George Blvd / Red Cliffs Dr (East)';
+      appE.driveways = [];
+      appE.profile.speedLimit = 40;
+      appE.profile.medianType = 'raised';
+      appE.profile.medianWidth = 6;
+      appE.profile.top = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 4 });
+      appE.profile.bottom = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 4 });
+
+      const conns = [];
+      const c1 = createConnection(appW, 'east', ddi, 'west', 'c-sg-w');
+      const c2 = createConnection(ddi, 'east', appE, 'west', 'c-sg-e');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([appW, ddi, appE], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'I-15 & St. George Blvd (Exit 8 DDI) — St. George, UT',
+          subtitle: 'UDOT Diverging Diamond Interchange · Crossover Signals · Free-Flow Ramp Terminals',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'us189-university-pkwy-provo',
+    category: 'intersection',
+    name: 'US-189 (University Ave) & E University Pkwy',
+    city: 'Provo',
+    description: 'BYU-area 4-way urban arterial intersection in Provo with a sweeping curved W University Pkwy approach, raised medians & grass park strips',
+    tags: ['Provo', 'US-189', 'Curved Approach', 'BYU'],
+    build: () => {
+      const inter = createDefaultBlock('intersection_4way', 194, 64);
+      inter.length = 148;
+      inter.label = 'US-189 & E University Pkwy';
+      inter.profile.speedLimit = 40;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 6 }),
+        east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 6 }),
+        north: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 6 }),
+        south: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 6 }),
+      };
+
+      const crvW = spawnExtensionFromPort(inter, 'west', 'curve_right')!;
+      crvW.block.label = 'W University Pkwy (Curved)';
+      crvW.block.curveAngleDeg = 30;
+      const extE = spawnExtensionFromPort(inter, 'east', 'continue_street')!;
+      extE.block.label = 'E University Pkwy';
+      extE.block.length = 68;
+
+      const rec = reconcileConnections([inter, crvW.block, extE.block], [crvW.connection, extE.connection], inter.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'US-189 (University Ave) & E University Pkwy — Provo, UT',
+          subtitle: 'Curved West Arterial Approach · Raised Medians · Turn Pockets · 6\' Grass Park Strips',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 's-state-st-e-university-pkwy-orem',
+    category: 'intersection',
+    name: 'S State St & E University Pkwy',
+    city: 'Orem',
+    description: 'Major 6-lane × 6-lane regional arterial intersection at University Place in Orem with dual left-turn bays on all 4 legs & right-turn pockets',
+    tags: ['Orem', '6×6 Arterial', 'Dual Lefts All Legs', 'US-89'],
+    build: () => {
+      const inter = createDefaultBlock('intersection_4way', 180, 62);
+      inter.length = 172;
+      inter.label = 'S State St & E University Pkwy';
+      inter.profile.speedLimit = 45;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 3, lanesOut: 3, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 5 }),
+        east: makeLeg({ lanesIn: 3, lanesOut: 3, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 5 }),
+        north: makeLeg({ lanesIn: 3, lanesOut: 3, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 5 }),
+        south: makeLeg({ lanesIn: 3, lanesOut: 3, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 5 }),
+      };
+
+      const extW = spawnExtensionFromPort(inter, 'west', 'continue_street')!;
+      extW.block.label = 'S State St (US-89 North)';
+      extW.block.length = 64;
+      const extE = spawnExtensionFromPort(inter, 'east', 'continue_street')!;
+      extE.block.label = 'S State St (US-89 South)';
+      extE.block.length = 64;
+
+      const rec = reconcileConnections([inter, extW.block, extE.block], [extW.connection, extE.connection], inter.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'S State St & E University Pkwy — Orem, UT',
+          subtitle: 'Major 6-Lane × 6-Lane Arterial · Dual Left-Turn Bays on All 4 Approaches · Raised Medians',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'us191-main-st-vernal-ave-vernal',
+    category: 'intersection',
+    name: 'US-191 (Main St) & S Vernal Ave',
+    city: 'Vernal',
+    description: 'Historic downtown Vernal 4-way intersection of US-191 (W/E Main St) & S Vernal Ave with on-street curbside parking, wide sidewalks & parallel crosswalks',
+    tags: ['Vernal', 'US-191', 'Downtown Main St', 'On-Street Parking'],
+    build: () => {
+      const inter = createDefaultBlock('intersection_4way', 180, 62);
+      inter.length = 128;
+      inter.label = 'Main St (US-191) & Vernal Ave';
+      inter.profile.speedLimit = 30;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 8 }),
+        east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 8 }),
+        north: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'double_yellow', sidewalkWidth: 8 }),
+        south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'double_yellow', sidewalkWidth: 8 }),
+      };
+
+      const extW = spawnExtensionFromPort(inter, 'west', 'continue_street')!;
+      extW.block.label = 'W Main St (Downtown)';
+      extW.block.length = 72;
+      extW.block.profile.top.parkingLane = true;
+      extW.block.profile.bottom.parkingLane = true;
+
+      const extE = spawnExtensionFromPort(inter, 'east', 'continue_street')!;
+      extE.block.label = 'E Main St (US-40)';
+      extE.block.length = 72;
+      extE.block.profile.top.parkingLane = true;
+      extE.block.profile.bottom.parkingLane = true;
+
+      const rec = reconcileConnections([inter, extW.block, extE.block], [extW.connection, extE.connection], inter.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'US-191 (Main St) & S Vernal Ave — Vernal, UT',
+          subtitle: 'Downtown Main Street 4-Way · Curbside Parking · 8\' Downtown Sidewalks · Parallel Crosswalks',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'us6-carbon-ave-diamond-price',
+    category: 'interstate',
+    name: 'US-6 & Carbon Ave / E 600 S (Diamond)',
+    city: 'Price',
+    description: 'Conventional Diamond Interchange in Price where Carbon Ave (SR-10) passes under US-6 between two ramp-terminal intersections with pork-chop slip ramp',
+    tags: ['Price', 'US-6', 'Diamond Interchange', 'SR-10 Carbon Ave'],
+    build: () => {
+      const termN = createDefaultBlock('intersection_4way', 84, 62);
+      termN.length = 112;
+      termN.label = 'Carbon Ave & US-6 WB Ramps';
+      termN.profile.speedLimit = 40;
+      termN.legs = {
+        west: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, rightTurnSlipLane: true, slipLaneStyle: 'pork_chop', crosswalkStyle: 'parallel', sidewalkWidth: 5 }),
+        east: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', sidewalkWidth: 5 }),
+        north: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+        south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+      };
+
+      const bridge = createDefaultBlock('bridge_river', 190, 62);
+      bridge.length = 88;
+      bridge.label = 'US-6 Overpass Bridge';
+      bridge.bridgeCrossing = 'roadway';
+      bridge.riverWidthFt = 42;
+      bridge.riverAngleDeg = 8;
+      bridge.profile.speedLimit = 40;
+      bridge.profile.medianType = 'double_yellow';
+      bridge.profile.top = makeSideSpec({ lanes: 1, shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 5 });
+      bridge.profile.bottom = makeSideSpec({ lanes: 1, shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 5 });
+
+      const termS = createDefaultBlock('intersection_4way', 296, 62);
+      termS.length = 112;
+      termS.label = 'Carbon Ave & US-6 EB Ramps';
+      termS.profile.speedLimit = 40;
+      termS.legs = {
+        west: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', sidewalkWidth: 5 }),
+        east: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', sidewalkWidth: 5 }),
+        north: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+        south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+      };
+
+      const conns = [];
+      const c1 = createConnection(termN, 'east', bridge, 'west', 'c-pr1-1');
+      const c2 = createConnection(bridge, 'east', termS, 'west', 'c-pr1-2');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([termN, bridge, termS], conns, bridge.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'US-6 & Carbon Ave / E 600 S (Diamond) — Price, UT',
+          subtitle: 'Conventional Diamond Interchange · WB/EB Ramp Terminals · US-6 Roadway Overpass',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'us6-us191-westwood-blvd-diamond-price',
+    category: 'interstate',
+    name: 'US-6 / US-191 & Westwood Blvd (Diamond)',
+    city: 'Price',
+    description: 'Skewed Diamond Interchange on US-6 / US-191 & Westwood Blvd near the Price River with dual ramp terminals & overpass structure',
+    tags: ['Price', 'US-6 / US-191', 'Diamond Interchange', 'Westwood Blvd'],
+    build: () => {
+      const termW = createDefaultBlock('intersection_4way', 82, 62);
+      termW.length = 112;
+      termW.skewAngleDeg = 104;
+      termW.label = 'Westwood Blvd & US-6 SB Ramps';
+      termW.profile.speedLimit = 40;
+      termW.legs = {
+        west: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+        east: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+        north: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, rightTurnSlipLane: true, slipLaneStyle: 'pork_chop', hasCrosswalk: false, sidewalkWidth: 0 }),
+        south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+      };
+
+      const bridge = createDefaultBlock('bridge_river', 190, 62);
+      bridge.length = 92;
+      bridge.label = 'US-6 / US-191 Overpass';
+      bridge.bridgeCrossing = 'roadway';
+      bridge.riverWidthFt = 46;
+      bridge.riverAngleDeg = 14;
+      bridge.profile.speedLimit = 45;
+      bridge.profile.medianType = 'double_yellow';
+      bridge.profile.top = makeSideSpec({ lanes: 1, shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 });
+      bridge.profile.bottom = makeSideSpec({ lanes: 1, shoulderWidth: 6, curbAndGutter: false, sidewalkWidth: 0 });
+
+      const termE = createDefaultBlock('intersection_4way', 298, 62);
+      termE.length = 112;
+      termE.skewAngleDeg = 104;
+      termE.label = 'Westwood Blvd & US-6 NB Ramps';
+      termE.profile.speedLimit = 40;
+      termE.legs = {
+        west: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+        east: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+        north: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+        south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, rightTurnSlipLane: true, slipLaneStyle: 'pork_chop', hasCrosswalk: false, sidewalkWidth: 0 }),
+      };
+
+      const conns = [];
+      const c1 = createConnection(termW, 'east', bridge, 'west', 'c-pr2-1');
+      const c2 = createConnection(bridge, 'east', termE, 'west', 'c-pr2-2');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([termW, bridge, termE], conns, bridge.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'US-6 / US-191 & Westwood Blvd (Diamond) — Price, UT',
+          subtitle: 'Skewed Rural Diamond Interchange · SB/NB Ramp Terminals · US-6 / US-191 Overpass',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'us191-arches-entrance-moab',
+    category: 'rural_highway',
+    name: 'US-191 & Arches Nat\'l Park Entrance Rd',
+    city: 'Moab',
+    description: 'High-speed 4-lane US-191 rural T-intersection in Moab meeting Arches National Park Entrance Rd, crossed by the paved Moab Canyon Pathway trail',
+    tags: ['Moab', 'US-191', 'Arches Nat\'l Park', 'Moab Canyon Pathway'],
+    build: () => {
+      const tInt = createDefaultBlock('intersection_t', 94, 62);
+      tInt.length = 136;
+      tInt.rotation = 90;
+      tInt.tBranchSide = 'north';
+      tInt.label = 'US-191 & Arches Entrance Rd';
+      tInt.showTrafficSignals = false;
+      tInt.profile.roadClass = 'rural';
+      tInt.profile.speedLimit = 65;
+      tInt.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, hasCrosswalk: false, sidewalkWidth: 0, medianType: 'painted', medianWidth: 8 }),
+        east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, hasCrosswalk: false, sidewalkWidth: 0, medianType: 'painted', medianWidth: 8 }),
+        north: makeLeg({ enabled: true, lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 1, hasCrosswalk: false, sidewalkWidth: 0 }),
+        south: makeLeg({ enabled: false, lanesIn: 0, lanesOut: 0, hasCrosswalk: false, sidewalkWidth: 0 }),
+      };
+
+      const trail = createDefaultBlock('trail_crossing', 202, 62);
+      trail.length = 72;
+      trail.label = 'Moab Canyon Pathway Crossing';
+      trail.trailCrosswalkStyle = 'continental';
+      trail.hasRrfbBeacons = true;
+      trail.profile.roadClass = 'rural';
+      trail.profile.speedLimit = 35;
+      trail.profile.medianType = 'double_yellow';
+      trail.profile.top = makeSideSpec({ lanes: 1, shoulderWidth: 4, curbAndGutter: false, sidewalkWidth: 0 });
+      trail.profile.bottom = makeSideSpec({ lanes: 1, shoulderWidth: 4, curbAndGutter: false, sidewalkWidth: 0 });
+
+      const crv = spawnExtensionFromPort(trail, 'east', 'curve_left')!;
+      crv.block.label = 'Arches Entrance Rd (Curve)';
+      crv.block.curveAngleDeg = 45;
+
+      const conns = [];
+      const c1 = createConnection(tInt, 'north', trail, 'west', 'c-arch-1');
+      if (c1) conns.push(c1);
+      conns.push(crv.connection);
+
+      const rec = reconcileConnections([tInt, trail, crv.block], conns, tInt.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'US-191 & Arches National Park Entrance Rd — Moab, UT',
+          subtitle: '65 mph Divided US-191 T-Intersection → Moab Canyon Pathway Trail Crossing → Curved Park Entrance',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'us191-main-st-w100n-moab',
+    category: 'intersection',
+    name: 'US-191 (Main St) & W 100 N',
+    city: 'Moab',
+    description: 'Downtown Moab 4-way intersection on US-191 (Main St) & W 100 N with TWLTL, curbside parking, wide downtown sidewalks & parallel crosswalks',
+    tags: ['Moab', 'US-191', 'Downtown Main St', 'On-Street Parking'],
+    build: () => {
+      const inter = createDefaultBlock('intersection_4way', 180, 62);
+      inter.length = 128;
+      inter.label = 'US-191 (Main St) & W 100 N';
+      inter.profile.speedLimit = 30;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 8 }),
+        east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 8 }),
+        north: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'double_yellow', sidewalkWidth: 7 }),
+        south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 0, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'double_yellow', sidewalkWidth: 7 }),
+      };
+
+      const extW = spawnExtensionFromPort(inter, 'west', 'continue_street')!;
+      extW.block.label = 'US-191 Main St (North)';
+      extW.block.length = 72;
+      extW.block.profile.top.parkingLane = true;
+      extW.block.profile.bottom.parkingLane = true;
+
+      const extE = spawnExtensionFromPort(inter, 'east', 'continue_street')!;
+      extE.block.label = 'US-191 Main St (South)';
+      extE.block.length = 72;
+      extE.block.profile.top.parkingLane = true;
+      extE.block.profile.bottom.parkingLane = true;
+
+      const rec = reconcileConnections([inter, extW.block, extE.block], [extW.connection, extE.connection], inter.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'US-191 (Main St) & W 100 N — Moab, UT',
+          subtitle: 'Downtown Moab 4-Way Arterial · TWLTL · Curbside Parking · Wide Sidewalks & Parallel Crosswalks',
           scaleMode: 'fit_to_page',
           visualStyle: 'textured',
         }),

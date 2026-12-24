@@ -5,12 +5,14 @@ import {
   FolderOpen,
   GitFork,
   History,
+  MapPin,
   Mountain,
+  Search,
   Wand2,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { type BuilderCategory, PRESETS } from '../standards/presets';
+import { type BuilderCategory, PRESETS, searchPresets } from '../standards/presets';
 
 interface GettingStartedModalProps {
   hasPriorAutosave: boolean;
@@ -64,9 +66,11 @@ export function GettingStartedModal({
   onOpenDesignLibrary,
 }: GettingStartedModalProps) {
   const [activeCategory, setActiveCategory] = useState<BuilderCategory>('interstate');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const activeMeta = CATEGORY_CARDS.find((c) => c.id === activeCategory)!;
-  const categoryPresets = PRESETS.filter((p) => p.category === activeCategory);
+  const visiblePresets = searchPresets(searchQuery, activeCategory);
+  const isSearching = searchQuery.trim().length > 0;
 
   return (
     <div
@@ -85,7 +89,7 @@ export function GettingStartedModal({
               Getting Started — Choose a Roadway Builder
             </h2>
             <p className="gs-subtitle">
-              Select a roadway environment below to launch its custom guided builder or load a standards-ready preset, or close to build from scratch on the blank sheet.
+              Select a roadway environment below to launch its custom guided builder or search real Utah intersections &amp; standards presets by road or city.
             </p>
           </div>
           <button
@@ -160,35 +164,82 @@ export function GettingStartedModal({
             </button>
           </div>
 
-          {/* 3. Presets for Selected Category */}
+          {/* 3. Searchable Presets (Filter by Intersection, Road, or City) */}
           <div className="gs-presets-section">
-            <div className="gs-presets-header">
-              <span>{activeMeta.title} Presets</span>
-              <span className="gs-standards-pill">{activeMeta.standardsNote}</span>
+            <div className="gs-presets-header" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <span>
+                {isSearching
+                  ? `Matching Presets (${visiblePresets.length})`
+                  : `${activeMeta.title} Presets (${visiblePresets.length})`}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 220px', maxWidth: 320, position: 'relative' }}>
+                <Search size={13} style={{ position: 'absolute', left: 9, color: 'var(--ink-muted)', pointerEvents: 'none' }} />
+                <input
+                  id="gs-preset-search"
+                  type="text"
+                  className="insp-input"
+                  style={{ width: '100%', paddingLeft: 28, paddingRight: searchQuery ? 26 : 10, height: 28, fontSize: 12 }}
+                  placeholder="Search by intersection or city (e.g. Moab, Ogden)…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchQuery('')}
+                    style={{
+                      position: 'absolute',
+                      right: 6,
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--ink-muted)',
+                      cursor: 'pointer',
+                      padding: 2,
+                      display: 'flex',
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+              {!isSearching && <span className="gs-standards-pill">{activeMeta.standardsNote}</span>}
             </div>
             <div className="gs-preset-grid">
-              {categoryPresets.map((preset) => (
-                <button
-                  key={preset.id}
-                  id={`gs-preset-${preset.id}`}
-                  type="button"
-                  className="gs-preset-card"
-                  onClick={() => onSelectPreset(preset.id)}
-                >
-                  <div className="gs-preset-head">
-                    <span className="gs-preset-name">{preset.name}</span>
-                    <ArrowRight size={14} className="gs-preset-arrow" />
-                  </div>
-                  <div className="gs-preset-desc">{preset.description}</div>
-                  <div className="gs-preset-tags">
-                    {preset.tags.map((tag) => (
-                      <span key={tag} className="gs-tag">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </button>
-              ))}
+              {visiblePresets.length === 0 ? (
+                <div style={{ gridColumn: '1 / -1', padding: '18px 12px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: 12.5 }}>
+                  No presets matched &ldquo;{searchQuery}&rdquo;. Try a road name (US-89, Harrison, I-15) or city (Ogden, Layton, Moab, Price, Provo, Orem, St. George).
+                </div>
+              ) : (
+                visiblePresets.map((preset) => (
+                  <button
+                    key={preset.id}
+                    id={`gs-preset-${preset.id}`}
+                    type="button"
+                    className="gs-preset-card"
+                    onClick={() => onSelectPreset(preset.id)}
+                  >
+                    <div className="gs-preset-head">
+                      <span className="gs-preset-name">{preset.name}</span>
+                      <ArrowRight size={14} className="gs-preset-arrow" />
+                    </div>
+                    {preset.city && (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600, color: 'var(--accent)', marginBottom: 4 }}>
+                        <MapPin size={11} />
+                        {preset.city}, UT
+                      </div>
+                    )}
+                    <div className="gs-preset-desc">{preset.description}</div>
+                    <div className="gs-preset-tags">
+                      {preset.tags.map((tag) => (
+                        <span key={tag} className="gs-tag">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                ))
+              )}
             </div>
           </div>
         </div>
