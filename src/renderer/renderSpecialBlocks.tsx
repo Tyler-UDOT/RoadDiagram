@@ -68,20 +68,42 @@ export function renderSpuiBlock(
     ),
   );
 
-  // Curbed directional channelizing islands in the 4 corners + central bridge deck joints
+  // Curbed directional channelizing islands ("pork-chop" islands) in all 4 corners + raised medians
+  const spuiCorners = [
+    { id: 'nw', sx: -1, sy: -1 },
+    { id: 'ne', sx: 1, sy: -1 },
+    { id: 'sw', sx: -1, sy: 1 },
+    { id: 'se', sx: 1, sy: 1 },
+  ] as const;
+
   buckets.curbs.push(
     wrap(
       block,
       `${k}-isl`,
-      <g fill={palette.medianRaised} stroke={palette.curbLine} strokeWidth={0.24}>
-        {/* 4 SPUI right-turn channelization islands */}
-        <polygon points={`${-nsW - 14},${-ewW - 1} ${-nsW - 2},${-ewW - 14} ${-nsW - 2},${-ewW - 1}`} />
-        <polygon points={`${nsW + 14},${-ewW - 1} ${nsW + 2},${-ewW - 14} ${nsW + 2},${-ewW - 1}`} />
-        <polygon points={`${-nsW - 14},${ewW + 1} ${-nsW - 2},${ewW + 14} ${-nsW - 2},${ewW + 1}`} />
-        <polygon points={`${nsW + 14},${ewW + 1} ${nsW + 2},${ewW + 14} ${nsW + 2},${ewW + 1}`} />
+      <g>
+        {/* 4 SPUI right-turn channelization ("pork-chop") islands with landscaped/concrete centers */}
+        {spuiCorners.map((c) => {
+          const x0 = c.sx * (nsW + 3);
+          const y0 = c.sy * (ewW + 2);
+          const x1 = c.sx * (nsW + 17);
+          const y1 = y0;
+          const x2 = x0;
+          const y2 = c.sy * (ewW + 16);
+          const cx = c.sx * (nsW + 8);
+          const cy = c.sy * (ewW + 7.5);
+          const d = `M ${x0} ${y0} L ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2} Z`;
+          return (
+            <g key={`sp-isl-${c.id}`}>
+              <path d={d} fill={palette.parkStrip} stroke={palette.curb} strokeWidth={1.6} strokeLinejoin="round" />
+              <path d={d} fill="none" stroke={palette.curbLine} strokeWidth={0.28} strokeLinejoin="round" />
+            </g>
+          );
+        })}
         {/* Raised approach medians */}
-        <rect x={-halfLen} y={-2.6} width={halfLen - nsW - 14} height={5.2} />
-        <rect x={nsW + 14} y={-2.6} width={halfLen - nsW - 14} height={5.2} />
+        <g fill={palette.medianRaised} stroke={palette.curbLine} strokeWidth={0.24}>
+          <rect x={-halfLen} y={-2.6} width={halfLen - nsW - 14} height={5.2} />
+          <rect x={nsW + 14} y={-2.6} width={halfLen - nsW - 14} height={5.2} />
+        </g>
       </g>,
     ),
   );
@@ -188,8 +210,9 @@ export function renderSpuiBlock(
 }
 
 /**
- * 2. UDOT Continuous Flow Intersection (CFI / Displaced Left-Turn — e.g., Bangerter Hwy & Redwood Rd).
+ * 2. UDOT Continuous Flow Intersection (CFI / Displaced Left-Turn — e.g., Bangerter Hwy & 3500 S).
  * Upstream crossover shifts left-turn traffic across opposing through lanes onto a displaced left-turn bay!
+ * Supports optional cross-street skewAngleDeg (70..110) and channelized right-turn slip lanes.
  */
 export function renderCfiBlock(
   block: RoadBlock,
@@ -201,6 +224,8 @@ export function renderCfiBlock(
   const crossHalf = halfLen * 0.65;
   const ewW = 28;
   const nsW = 20;
+  const skewOffset = (block.skewAngleDeg ?? 90) - 90;
+  const hasSlip = Boolean(block.cfiRightTurnSlip);
   const dwsColor = block.dwsColor ?? ctx.defaultDwsColor;
   const xCrossW = -halfLen * 0.56;
   const xCrossE = halfLen * 0.56;
@@ -212,7 +237,9 @@ export function renderCfiBlock(
       `${k}-sw`,
       <g fill={palette.sidewalk} stroke={palette.curbLine} strokeWidth={0.18}>
         <rect x={-halfLen} y={-(ewW + 5.5)} width={block.length} height={(ewW + 5.5) * 2} />
-        <rect x={-(nsW + 5.5)} y={-crossHalf} width={(nsW + 5.5) * 2} height={crossHalf * 2} />
+        <g transform={`rotate(${skewOffset})`}>
+          <rect x={-(nsW + 5.5)} y={-crossHalf} width={(nsW + 5.5) * 2} height={crossHalf * 2} />
+        </g>
       </g>,
     ),
   );
@@ -223,7 +250,28 @@ export function renderCfiBlock(
       `${k}-asph`,
       <g>
         <rect x={-halfLen} y={-ewW} width={block.length} height={ewW * 2} fill={palette.asphalt} />
-        <rect x={-nsW} y={-crossHalf} width={nsW * 2} height={crossHalf * 2} fill={palette.asphalt} />
+        <g transform={`rotate(${skewOffset})`}>
+          <rect x={-nsW} y={-crossHalf} width={nsW * 2} height={crossHalf * 2} fill={palette.asphalt} />
+        </g>
+        {hasSlip && (
+          <>
+            {/* Channelized right-turn slip lanes on NE & SW corners */}
+            <path
+              d={`M ${-nsW - 22} ${ewW} Q ${-nsW - 10} ${ewW + 10} ${-nsW} ${ewW + 22}`}
+              fill="none"
+              stroke={palette.asphalt}
+              strokeWidth={11.5}
+              strokeLinecap="round"
+            />
+            <path
+              d={`M ${nsW + 22} ${-ewW} Q ${nsW + 10} ${-ewW - 10} ${nsW} ${-ewW - 22}`}
+              fill="none"
+              stroke={palette.asphalt}
+              strokeWidth={11.5}
+              strokeLinecap="round"
+            />
+          </>
+        )}
       </g>,
     ),
   );
@@ -241,6 +289,13 @@ export function renderCfiBlock(
         {/* Center median */}
         <rect x={-halfLen} y={-1.8} width={halfLen - nsW - 8} height={3.6} />
         <rect x={nsW + 8} y={-1.8} width={halfLen - nsW - 8} height={3.6} />
+        {/* Optional CFI channelized right-turn pork-chop islands */}
+        {hasSlip && (
+          <>
+            <polygon points={`${-nsW - 2},${ewW + 2} ${-nsW - 15},${ewW + 2} ${-nsW - 2},${ewW + 15}`} />
+            <polygon points={`${nsW + 2},${-ewW - 2} ${nsW + 15},${-ewW - 2} ${nsW + 2},${-ewW - 15}`} />
+          </>
+        )}
       </g>,
     ),
   );

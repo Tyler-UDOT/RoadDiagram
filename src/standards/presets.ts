@@ -1,3 +1,4 @@
+import { spawnExtensionFromPort } from '../engine/corridorBuilder';
 import { makeSideSpec } from '../engine/crossSection';
 import { createConnection, reconcileConnections } from '../engine/snapAndConnect';
 import type {
@@ -1295,6 +1296,364 @@ export const PRESETS: PresetMeta[] = [
           createRoadsideAsset('fire_hydrant', rec.blocks[0].x + 24, 92),
           createRoadsideAsset('storm_inlet', rec.blocks[2].x - 16, 86),
         ],
+        dimensions: [],
+      };
+    },
+  },
+
+  // =========================================================================
+  // REAL UTAH INTERSECTION PRESETS (7 — Modeled from Aerial Field Studies)
+  // =========================================================================
+  {
+    id: 'bangerter-3500s-cfi',
+    category: 'intersection',
+    name: 'Bangerter Hwy & 3500 S (CFI)',
+    description: 'Skewed Displaced Left-Turn CFI on Bangerter Hwy (SR-154) & 3500 S in West Valley City with channelized right-turn slip lanes',
+    tags: ['Real Utah', 'CFI / DLT', 'Skewed', 'Slip Lanes'],
+    build: () => {
+      const appW = createDefaultBlock('urban_street', 48, 60);
+      appW.length = 68;
+      appW.label = 'Bangerter Hwy (SR-154) South';
+      appW.driveways = [];
+      appW.profile.speedLimit = 50;
+      appW.profile.medianType = 'raised';
+      appW.profile.medianWidth = 6;
+      appW.profile.top = makeSideSpec({ lanes: 3, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 4 });
+      appW.profile.bottom = makeSideSpec({ lanes: 3, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 4 });
+
+      const cfi = createDefaultBlock('cfi', 184, 60);
+      cfi.length = 176;
+      cfi.label = 'Bangerter Hwy & 3500 S (CFI)';
+      cfi.skewAngleDeg = 102;
+      cfi.cfiRightTurnSlip = true;
+      cfi.profile.speedLimit = 50;
+
+      const appE = createDefaultBlock('urban_street', 320, 60);
+      appE.length = 68;
+      appE.label = 'Bangerter Hwy (SR-154) North';
+      appE.driveways = [];
+      appE.profile.speedLimit = 50;
+      appE.profile.medianType = 'raised';
+      appE.profile.medianWidth = 6;
+      appE.profile.top = makeSideSpec({ lanes: 3, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 4 });
+      appE.profile.bottom = makeSideSpec({ lanes: 3, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 4 });
+
+      const conns = [];
+      const c1 = createConnection(appW, 'east', cfi, 'west', 'c-b35-w');
+      const c2 = createConnection(cfi, 'east', appE, 'west', 'c-b35-e');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([appW, cfi, appE], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Bangerter Hwy (SR-154) & 3500 S — Continuous Flow Intersection',
+          subtitle: 'Skewed Displaced Left-Turn (CFI) · Raised Channelizing Islands · Channelized Right-Turn Slip Lanes',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'i15-n-hill-field-spui',
+    category: 'interstate',
+    name: 'I-15 & N Hill Field Rd (SPUI)',
+    description: 'Single-Point Urban Interchange at I-15 & N Hill Field Rd in Layton with 4 landscaped pork-chop right-turn channelizing islands',
+    tags: ['Real Utah', 'I-15 SPUI', 'Pork-Chop Islands', 'Layton'],
+    build: () => {
+      const appW = createDefaultBlock('urban_street', 50, 60);
+      appW.length = 72;
+      appW.label = 'N Hill Field Rd (West)';
+      appW.driveways = [];
+      appW.profile.speedLimit = 40;
+      appW.profile.medianType = 'raised';
+      appW.profile.medianWidth = 6;
+      appW.profile.top = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 5 });
+      appW.profile.bottom = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 5 });
+
+      const spui = createDefaultBlock('spui', 180, 60);
+      spui.length = 148;
+      spui.label = 'I-15 & N Hill Field Rd (SPUI)';
+      spui.profile.speedLimit = 40;
+
+      const appE = createDefaultBlock('urban_street', 310, 60);
+      appE.length = 72;
+      appE.label = 'N Hill Field Rd (East)';
+      appE.driveways = [];
+      appE.profile.speedLimit = 40;
+      appE.profile.medianType = 'raised';
+      appE.profile.medianWidth = 6;
+      appE.profile.top = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 5 });
+      appE.profile.bottom = makeSideSpec({ lanes: 2, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 5 });
+
+      const conns = [];
+      const c1 = createConnection(appW, 'east', spui, 'west', 'c-hf-w');
+      const c2 = createConnection(spui, 'east', appE, 'west', 'c-hf-e');
+      if (c1) conns.push(c1);
+      if (c2) conns.push(c2);
+      const rec = reconcileConnections([appW, spui, appE], conns);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'I-15 & N Hill Field Rd — Single-Point Urban Interchange (SPUI)',
+          subtitle: 'UDOT SPUI · Sweeping Opposing Left-Turn Guides · 4 Triangular Pork-Chop Right-Turn Islands',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'main-st-hill-field-rd',
+    category: 'intersection',
+    name: 'Main St & Hill Field Rd',
+    description: 'High-volume 4-way urban arterial intersection in Layton with dual/single left-turn bays, right-turn pockets, parallel crosswalks & grass park strips',
+    tags: ['Real Utah', '4-Way Arterial', 'Parallel X-Walk', 'Park Strip'],
+    build: () => {
+      const inter = createDefaultBlock('intersection_4way', 180, 62);
+      inter.length = 148;
+      inter.label = 'Main St & Hill Field Rd';
+      inter.profile.speedLimit = 40;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 6 }),
+        east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 6 }),
+        north: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 6, parkStripWidth: 6 }),
+        south: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 6, parkStripWidth: 6 }),
+      };
+
+      const extW = spawnExtensionFromPort(inter, 'west', 'continue_street')!;
+      extW.block.label = 'W Hill Field Rd';
+      extW.block.length = 72;
+      const extE = spawnExtensionFromPort(inter, 'east', 'continue_street')!;
+      extE.block.label = 'N Hill Field Rd';
+      extE.block.length = 72;
+
+      const rec = reconcileConnections([inter, extW.block, extE.block], [extW.connection, extE.connection], inter.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Main St & Hill Field Rd — 4-Way Urban Arterial',
+          subtitle: 'Dual/Single Left-Turn Bays · Right-Turn Pockets · Parallel Crosswalks · 6\' Grass Utility Park Strips',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'harrison-blvd-3850s-dixon-pkwy',
+    category: 'intersection',
+    name: 'Harrison Blvd & E 3850 S / Dixon Pkwy',
+    description: 'Weber State University compound junction: Harrison Blvd T-intersection with bike lanes linked via E 3850 S directly into the 4-leg Dixon Pkwy roundabout',
+    tags: ['Real Utah', 'T-Int + Roundabout', 'Bike Lanes', 'WSU'],
+    build: () => {
+      // Harrison Blvd runs N-S (rotation = 90°), T-stem E 3850 S branches East (local north rotated +90° -> world East!)
+      const tInt = createDefaultBlock('intersection_t', 100, 62);
+      tInt.length = 128;
+      tInt.rotation = 90;
+      tInt.tBranchSide = 'north';
+      tInt.label = 'Harrison Blvd & E 3850 S';
+      tInt.profile.speedLimit = 40;
+      tInt.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, bikeLane: true, bikeGreenPaint: false, crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 6, parkStripWidth: 6 }),
+        east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, bikeLane: true, bikeGreenPaint: false, crosswalkStyle: 'parallel', medianType: 'twltl', medianWidth: 12, sidewalkWidth: 6, parkStripWidth: 6 }),
+        north: makeLeg({ enabled: true, lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 1, bikeLane: false, crosswalkStyle: 'parallel', sidewalkWidth: 6, parkStripWidth: 5 }),
+        south: makeLeg({ enabled: false, lanesIn: 0, lanesOut: 0, hasCrosswalk: false }),
+      };
+
+      const link = spawnExtensionFromPort(tInt, 'north', 'continue_street')!;
+      link.block.label = 'E 3850 S Connector';
+      link.block.length = 52;
+
+      const rbt = createDefaultBlock('roundabout', link.block.x + 80, link.block.y);
+      rbt.label = 'Dixon Pkwy & E 3850 S Roundabout';
+      rbt.roundaboutLanes = 1;
+      rbt.roundaboutLegs = 4;
+      rbt.roundaboutDiameterFt = 64;
+      rbt.roundaboutBypassLane = true;
+
+      const conns = [link.connection];
+      const cRbt = createConnection(link.block, 'east', rbt, 'west', 'c-wsu-rbt');
+      if (cRbt) conns.push(cRbt);
+
+      const rec = reconcileConnections(
+        [tInt, link.block, rbt],
+        conns,
+        tInt.id,
+      );
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Harrison Blvd & E 3850 S / Dixon Pkwy (Weber State)',
+          subtitle: 'Harrison Blvd Bike-Lane T-Intersection → E 3850 S Connector → 4-Leg Dixon Pkwy Roundabout',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'harrison-blvd-sr203-1550e',
+    category: 'intersection',
+    name: 'Harrison Blvd (SR-203) & S 1550 E',
+    description: 'Channelized Y-split arterial intersection at Harrison Blvd (SR-203) & S 1550 E featuring a large landscaped triangular split island and right-turn slip lane',
+    tags: ['Real Utah', 'SR-203 Split', 'Large Split Island', 'Slip Lane'],
+    build: () => {
+      const inter = createDefaultBlock('intersection_4way', 180, 62);
+      inter.length = 176;
+      inter.skewAngleDeg = 110;
+      inter.label = 'Harrison Blvd (SR-203) & S 1550 E';
+      inter.profile.speedLimit = 45;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 5 }),
+        east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 5 }),
+        north: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, rightTurnSlipLane: true, slipLaneStyle: 'pork_chop', crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 4, sidewalkWidth: 6, parkStripWidth: 5 }),
+        south: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, rightTurnSlipLane: true, slipLaneStyle: 'large_split', crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 4, sidewalkWidth: 6, parkStripWidth: 5 }),
+      };
+
+      const extW = spawnExtensionFromPort(inter, 'west', 'continue_street')!;
+      extW.block.label = 'Harrison Blvd / US-89 NW';
+      extW.block.length = 64;
+      const extE = spawnExtensionFromPort(inter, 'east', 'continue_street')!;
+      extE.block.label = 'S 1550 E / US-89 SE';
+      extE.block.length = 64;
+
+      const rec = reconcileConnections([inter, extW.block, extE.block], [extW.connection, extE.connection], inter.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Harrison Blvd (SR-203) & S 1550 E — Channelized Split Intersection',
+          subtitle: 'Skewed 110° Junction · Large Landscaped Split Island (SR-203) · Channelized Right-Turn Slip Lane',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'us89-skyline-dr',
+    category: 'intersection',
+    name: 'US-89 & Skyline Dr',
+    description: 'Skewed major 4-way arterial intersection on US-89 & Skyline Dr with dual left-turn bays, raised concrete medians & pork-chop right-turn slip lane',
+    tags: ['Real Utah', 'US-89', 'Dual Lefts', 'Pork-Chop Slip'],
+    build: () => {
+      const inter = createDefaultBlock('intersection_4way', 180, 62);
+      inter.length = 168;
+      inter.skewAngleDeg = 105;
+      inter.label = 'US-89 & Skyline Dr';
+      inter.profile.speedLimit = 50;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 3, lanesOut: 3, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 8, sidewalkWidth: 6, parkStripWidth: 6 }),
+        east: makeLeg({ lanesIn: 3, lanesOut: 3, leftTurnLanes: 2, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 8, sidewalkWidth: 6, parkStripWidth: 6 }),
+        north: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, rightTurnSlipLane: true, slipLaneStyle: 'pork_chop', crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 6 }),
+        south: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 1, crosswalkStyle: 'parallel', medianType: 'raised', medianWidth: 6, sidewalkWidth: 6, parkStripWidth: 6 }),
+      };
+
+      const extW = spawnExtensionFromPort(inter, 'west', 'continue_street')!;
+      extW.block.label = 'US-89 Northbound / West';
+      extW.block.length = 64;
+      const extE = spawnExtensionFromPort(inter, 'east', 'continue_street')!;
+      extE.block.label = 'US-89 Southbound / East';
+      extE.block.length = 64;
+
+      const rec = reconcileConnections([inter, extW.block, extE.block], [extW.connection, extE.connection], inter.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'US-89 & Skyline Dr — Skewed Major Arterial Intersection',
+          subtitle: '6-Lane US-89 · Dual Left-Turn Bays · Pork-Chop Channelized Right-Turn Slip Lane · Raised Medians',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
+        dimensions: [],
+      };
+    },
+  },
+  {
+    id: 'harrison-blvd-36th-st-ogx',
+    category: 'intersection',
+    name: 'Harrison Blvd & 36th St (OGX BRT)',
+    description: 'UTA OGX Bus Rapid Transit red median crossover station on Harrison Blvd feeding directly into the 36th St 4-way signalized intersection',
+    tags: ['Real Utah', 'UTA OGX BRT', 'Crossover Station', 'Red Bus'],
+    build: () => {
+      const brt = createDefaultBlock('median_bus_station', 74, 62);
+      brt.length = 112;
+      brt.label = 'Harrison Blvd OGX BRT Station';
+      brt.stationCrossoverMode = 'bus_crossover';
+      brt.profile.speedLimit = 40;
+      brt.profile.top = makeSideSpec({ lanes: 2, busLane: true, busRedPaint: true, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 5 });
+      brt.profile.bottom = makeSideSpec({ lanes: 2, busLane: true, busRedPaint: true, curbAndGutter: true, sidewalkWidth: 6, parkStripWidth: 5 });
+
+      const inter = createDefaultBlock('intersection_4way', 206, 62);
+      inter.length = 136;
+      inter.label = 'Harrison Blvd & 36th St';
+      inter.profile.speedLimit = 40;
+      inter.legs = {
+        west: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, busLane: true, busRedPaint: true, crosswalkStyle: 'parallel', medianType: 'double_yellow', sidewalkWidth: 6, parkStripWidth: 5 }),
+        east: makeLeg({ lanesIn: 2, lanesOut: 2, leftTurnLanes: 1, rightTurnLanes: 0, busLane: true, busRedPaint: true, crosswalkStyle: 'parallel', medianType: 'double_yellow', sidewalkWidth: 6, parkStripWidth: 5 }),
+        north: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', sidewalkWidth: 6, parkStripWidth: 5 }),
+        south: makeLeg({ lanesIn: 1, lanesOut: 1, leftTurnLanes: 1, rightTurnLanes: 0, crosswalkStyle: 'parallel', sidewalkWidth: 6, parkStripWidth: 5 }),
+      };
+
+      const extE = spawnExtensionFromPort(inter, 'east', 'continue_street')!;
+      extE.block.label = 'Harrison Blvd (North of 36th St)';
+      extE.block.length = 64;
+
+      const conns = [];
+      const c1 = createConnection(brt, 'east', inter, 'west', 'c-ogx-1');
+      if (c1) conns.push(c1);
+      conns.push(extE.connection);
+
+      const rec = reconcileConnections([brt, inter, extE.block], conns, inter.id);
+
+      return {
+        version: 1,
+        sheet: defaultSheetSettings({
+          title: 'Harrison Blvd & 36th St — UTA OGX Median BRT Corridor',
+          subtitle: 'Red Center-Running OGX Busway · Right-Side-Door Crossover Platform · 36th St 4-Way Intersection',
+          scaleMode: 'fit_to_page',
+          visualStyle: 'textured',
+        }),
+        blocks: rec.blocks,
+        connections: rec.connections,
+        workZones: [],
+        assets: [],
         dimensions: [],
       };
     },

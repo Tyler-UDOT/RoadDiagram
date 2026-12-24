@@ -120,9 +120,9 @@ describe('RoadCraft TTC Studio Engine', () => {
     expect(dualPorts).toContain('ramp');
     expect(dualPorts).toContain('ramp_top');
 
-    expect(PRESETS.length).toBe(14);
-    expect(PRESETS.filter((p) => p.category === 'interstate').length).toBeGreaterThanOrEqual(4);
-    expect(PRESETS.filter((p) => p.category === 'intersection').length).toBeGreaterThanOrEqual(4);
+    expect(PRESETS.length).toBe(21);
+    expect(PRESETS.filter((p) => p.category === 'interstate').length).toBeGreaterThanOrEqual(5);
+    expect(PRESETS.filter((p) => p.category === 'intersection').length).toBeGreaterThanOrEqual(12);
     expect(PRESETS.filter((p) => p.category === 'rural_highway').length).toBeGreaterThanOrEqual(4);
     for (const preset of PRESETS) {
       const state = preset.build();

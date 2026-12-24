@@ -172,6 +172,8 @@ export interface IntersectionLegConfig {
   hasCrosswalk: boolean;
   sidewalkWidth: number;
   parkStripWidth?: number; // ft grass utility park strip between curb & sidewalk (0..10)
+  rightTurnSlipLane?: boolean; // channelized right-turn bypass lane with triangular island
+  slipLaneStyle?: 'pork_chop' | 'large_split'; // compact MUTCD pork-chop or large landscaped split ramp
   multipurposeTrail: boolean;
   curbRadiusFt: number;
   lightRail: boolean;
@@ -237,6 +239,7 @@ export interface RoadBlock {
   // DDI / SPUI / CFI options
   ddiCrossoverAngleDeg?: number;
   cfiDisplacedBothSides?: boolean;
+  cfiRightTurnSlip?: boolean;
 
   // Bridge / River Crossing options
   bridgeCrossing?: 'river' | 'roadway' | 'canyon_gorge';

@@ -14,6 +14,7 @@ import {
   MutcdArrow,
   MutcdBikeSymbol,
   MutcdLegend,
+  YieldSharkTeeth,
 } from './symbols';
 import type { RenderPalette } from './theme';
 
@@ -209,8 +210,12 @@ export function renderIntersectionBlock(
     ),
   );
 
-  // 2. Rounded Corner Curb Returns (tight to each corner's exact meeting edges!) + ADA Curb Ramps
+  // 2. Rounded Corner Curb Returns + Optional Channelized Right-Turn Slip Lanes (Pork-Chop / Large Split Islands)
   const cornerFillets: React.ReactNode[] = [];
+  const slipCurbNodes: React.ReactNode[] = [];
+  const slipIslandNodes: React.ReactNode[] = [];
+  const slipMarkingNodes: React.ReactNode[] = [];
+
   const corners = [
     {
       id: 'nw',
@@ -219,6 +224,8 @@ export function renderIntersectionBlock(
       sx: -1 as const,
       sy: -1 as const,
       en: northLeg.enabled,
+      ownerLeg: northLeg,
+      entryAxis: 'y' as const, // enters from North (-y), exits to West (-x)
     },
     {
       id: 'ne',
@@ -227,6 +234,8 @@ export function renderIntersectionBlock(
       sx: 1 as const,
       sy: -1 as const,
       en: northLeg.enabled,
+      ownerLeg: eastLeg,
+      entryAxis: 'x' as const, // enters from East (+x), exits to North (-y)
     },
     {
       id: 'sw',
@@ -235,6 +244,8 @@ export function renderIntersectionBlock(
       sx: -1 as const,
       sy: 1 as const,
       en: southLeg.enabled,
+      ownerLeg: westLeg,
+      entryAxis: 'x' as const, // enters from West (-x), exits to South (+y)
     },
     {
       id: 'se',
@@ -243,12 +254,144 @@ export function renderIntersectionBlock(
       sx: 1 as const,
       sy: 1 as const,
       en: southLeg.enabled,
+      ownerLeg: southLeg,
+      entryAxis: 'y' as const, // enters from South (+y), exits to East (+x)
     },
   ];
 
   for (const c of corners) {
     if (!c.en) continue;
-    const maxR = Math.max(4, Math.min(12, halfLen - Math.abs(c.cx) - 4, halfLen - Math.abs(c.cy) - 4));
+    const availX = Math.max(8, halfLen - Math.abs(c.cx) - 4);
+    const availY = Math.max(8, halfLen - Math.abs(c.cy) - 4);
+    const hasSlip = Boolean(c.ownerLeg.rightTurnSlipLane);
+
+    if (hasSlip) {
+      const isLarge = c.ownerLeg.slipLaneStyle === 'large_split';
+      const targetReach = isLarge ? 38 : 22;
+      const reach = Math.max(14, Math.min(targetReach, availX - 2, availY - 2));
+      const laneW = isLarge ? 13 : 11.5;
+
+      // Endpoints along the two meeting curbs
+      const xStart = c.cx + c.sx * reach;
+      const yStart = c.cy;
+      const xEnd = c.cx;
+      const yEnd = c.cy + c.sy * reach;
+
+      // Outer slip-lane centerline quadratic curve
+      const ctrlX = c.cx + c.sx * (reach * 0.56);
+      const ctrlY = c.cy + c.sy * (reach * 0.56);
+      const lanePath = `M ${xStart.toFixed(2)} ${(yStart + c.sy * (laneW * 0.48)).toFixed(2)} Q ${(ctrlX + c.sx * (laneW * 0.35)).toFixed(2)} ${(ctrlY + c.sy * (laneW * 0.35)).toFixed(2)} ${(xEnd + c.sx * (laneW * 0.48)).toFixed(2)} ${yEnd.toFixed(2)}`;
+
+      // Outer curb + sidewalk backing behind the slip lane
+      slipCurbNodes.push(
+        <path
+          key={`slip-sw-${c.id}`}
+          d={lanePath}
+          fill="none"
+          stroke={palette.sidewalk}
+          strokeWidth={laneW + curbW * 2 + 9}
+          strokeLinecap="butt"
+        />,
+        <path
+          key={`slip-cb-${c.id}`}
+          d={lanePath}
+          fill="none"
+          stroke={palette.curb}
+          strokeWidth={laneW + curbW * 2}
+          strokeLinecap="butt"
+        />,
+      );
+
+      // Sweeping asphalt corner apron + slip lane pavement
+      cornerFillets.push(
+        <path
+          key={`slip-apron-${c.id}`}
+          d={`M ${c.cx} ${c.cy} L ${xStart} ${yStart} Q ${ctrlX} ${ctrlY} ${xEnd} ${yEnd} Z`}
+          fill={palette.asphalt}
+        />,
+        <path
+          key={`slip-asph-${c.id}`}
+          d={lanePath}
+          fill="none"
+          stroke={palette.asphalt}
+          strokeWidth={laneW}
+          strokeLinecap="round"
+        />,
+      );
+
+      // Triangular Raised Channelizing Island ("Pork-Chop" or Large Landscaped Split Island)
+      const padIn = 2.6;
+      const islSpan = Math.max(8, reach - (isLarge ? 5.5 : 4.5));
+      const ix0 = c.cx + c.sx * padIn;
+      const iy0 = c.cy + c.sy * padIn;
+      const ix1 = c.cx + c.sx * islSpan;
+      const iy1 = iy0;
+      const ix2 = ix0;
+      const iy2 = c.cy + c.sy * islSpan;
+      const ihCtrlX = c.cx + c.sx * (islSpan * 0.42);
+      const ihCtrlY = c.cy + c.sy * (islSpan * 0.42);
+      const islandD = `M ${ix0.toFixed(2)} ${iy0.toFixed(2)} L ${ix1.toFixed(2)} ${iy1.toFixed(2)} Q ${ihCtrlX.toFixed(2)} ${ihCtrlY.toFixed(2)} ${ix2.toFixed(2)} ${iy2.toFixed(2)} Z`;
+
+      slipIslandNodes.push(
+        <g key={`slip-isl-${c.id}`}>
+          <path
+            d={islandD}
+            fill={isLarge ? palette.parkStrip : palette.medianRaised}
+            stroke={isLarge ? palette.curb : palette.curbLine}
+            strokeWidth={isLarge ? 1.6 : 0.42}
+            strokeLinejoin="round"
+          />
+          {isLarge && (
+            <path
+              d={islandD}
+              fill="none"
+              stroke={palette.curbLine}
+              strokeWidth={0.28}
+              strokeLinejoin="round"
+            />
+          )}
+        </g>,
+      );
+
+      // Slip-lane markings: white edge line, mid-slip right-turn arrow, optional crosswalk, & yield teeth
+      const midX = 0.25 * xStart + 0.5 * (ctrlX + c.sx * (laneW * 0.35)) + 0.25 * (xEnd + c.sx * (laneW * 0.48));
+      const midY = 0.25 * (yStart + c.sy * (laneW * 0.48)) + 0.5 * (ctrlY + c.sy * (laneW * 0.35)) + 0.25 * yEnd;
+      // Tangent vector from entry to exit
+      const pEntry = c.entryAxis === 'x' ? { x: xStart, y: yStart } : { x: xEnd, y: yEnd };
+      const pExit = c.entryAxis === 'x' ? { x: xEnd, y: yEnd } : { x: xStart, y: yStart };
+      const slipAngle = (Math.atan2(pExit.y - pEntry.y, pExit.x - pEntry.x) * 180) / Math.PI;
+      const yieldX = midX * 0.35 + pExit.x * 0.65;
+      const yieldY = midY * 0.35 + pExit.y * 0.65;
+
+      slipMarkingNodes.push(
+        <g key={`slip-mk-${c.id}`}>
+          <path
+            d={lanePath}
+            fill="none"
+            stroke={palette.white}
+            strokeWidth={MUTCD_LINE.edge6in}
+            opacity={0.35}
+            strokeDasharray="0.01 999"
+          />
+          <MutcdArrow x={midX} y={midY} angle={slipAngle} kind="thru" scale={0.62} color={palette.white} />
+          {c.ownerLeg.hasCrosswalk && (
+            <Crosswalk
+              x={midX}
+              y={midY}
+              spanLength={laneW - 1.2}
+              width={6.5}
+              angle={slipAngle + 90}
+              style={c.ownerLeg.crosswalkStyle}
+              color={palette.white}
+            />
+          )}
+          <YieldSharkTeeth x={yieldX} y={yieldY} spanLength={laneW - 2.2} angle={slipAngle - 90} color={palette.white} />
+        </g>,
+      );
+      continue;
+    }
+
+    const maxR = Math.max(4, Math.min(12, availX, availY));
     const r = maxR;
     const sweep = c.sx * c.sy > 0 ? 1 : 0;
     cornerFillets.push(
@@ -285,6 +428,9 @@ export function renderIntersectionBlock(
     }
   }
 
+  if (slipCurbNodes.length > 0) {
+    buckets.curbs.push(wrap(`${k}-slip-curbs`, <g>{slipCurbNodes}</g>));
+  }
   buckets.asphalt.push(
     wrap(
       `${k}-asph`,
@@ -294,6 +440,12 @@ export function renderIntersectionBlock(
       </g>,
     ),
   );
+  if (slipIslandNodes.length > 0) {
+    buckets.curbs.push(wrap(`${k}-slip-islands`, <g>{slipIslandNodes}</g>));
+  }
+  if (slipMarkingNodes.length > 0) {
+    buckets.markings.push(wrap(`${k}-slip-markings`, <g>{slipMarkingNodes}</g>));
+  }
 
   // 3. Center Box Median Busway Extension Guides (connects opposing median bus lanes straight through!)
   if (ewAxis.hasBus) {

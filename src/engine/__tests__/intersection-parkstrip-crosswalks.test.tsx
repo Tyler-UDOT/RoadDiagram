@@ -183,4 +183,36 @@ describe('Intersection Opposing-Leg Lane Sync, Grass Park Strips & 9 Crosswalk T
     expect(outputs.get('brick_aesthetic')).toContain('#B4533C');
     expect(outputs.get('bike_crossbike')).toContain(UDOT_COLORS.bikeGreen);
   });
+
+  it('builds and renders all 7 real Utah intersection presets cleanly with channelized slip lanes and skewed CFI', async () => {
+    const { PRESETS } = await import('../../standards/presets');
+    const realIds = [
+      'bangerter-3500s-cfi',
+      'i15-n-hill-field-spui',
+      'main-st-hill-field-rd',
+      'harrison-blvd-3850s-dixon-pkwy',
+      'harrison-blvd-sr203-1550e',
+      'us89-skyline-dr',
+      'harrison-blvd-36th-st-ogx',
+    ];
+
+    for (const id of realIds) {
+      const preset = PRESETS.find((p) => p.id === id);
+      expect(preset, `preset ${id} exists`).toBeTruthy();
+      const proj = preset!.build();
+      expect(proj.blocks.length, `preset ${id} has blocks`).toBeGreaterThanOrEqual(2);
+      const svg = renderToStaticMarkup(
+        <RoadMapSvg
+          svgId={`real-${id}`}
+          sheet={proj.sheet}
+          blocks={proj.blocks}
+          connections={proj.connections}
+          workZones={proj.workZones}
+        />,
+      );
+      expect(svg, `${id} no NaN`).not.toContain('NaN');
+      expect(svg, `${id} no Infinity`).not.toContain('Infinity');
+      expect(svg, `${id} no undefined`).not.toContain('undefined');
+    }
+  });
 });

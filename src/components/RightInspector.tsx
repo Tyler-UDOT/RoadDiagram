@@ -1237,6 +1237,31 @@ export function RightInspector({
             </div>
           )}
 
+          {/* CFI (CONTINUOUS FLOW INTERSECTION) CONTROLS */}
+          {b.type === 'cfi' && (
+            <div className="insp-section">
+              <div className="insp-section-title">CFI Displaced Left-Turn Geometry</div>
+              <div className="insp-row">
+                <span className="insp-label">Cross-Street Skew ({b.skewAngleDeg ?? 90}°)</span>
+                <input
+                  type="range"
+                  className="range-input"
+                  style={{ width: 115 }}
+                  min={70}
+                  max={110}
+                  step={2}
+                  value={b.skewAngleDeg ?? 90}
+                  onChange={(e) => onUpdateBlock(b.id, (p) => ({ ...p, skewAngleDeg: Number(e.target.value) }))}
+                />
+              </div>
+              <Toggle
+                label="Channelized Right-Turn Slip Lanes"
+                checked={!!b.cfiRightTurnSlip}
+                onChange={(v) => onUpdateBlock(b.id, (p) => ({ ...p, cfiRightTurnSlip: v }))}
+              />
+            </div>
+          )}
+
           {/* CURVE CONTROLS */}
           {b.type === 'curve' && (
             <div className="insp-section">
@@ -1666,6 +1691,37 @@ export function RightInspector({
                         <span className="insp-label">Right-Turn Lanes</span>
                         <Stepper value={leg.rightTurnLanes} min={0} max={2} onChange={(n) => updateLeg(legKey, { rightTurnLanes: n })} />
                       </div>
+                      <Toggle
+                        label="Right-Turn Slip Lane (Pork-Chop)"
+                        checked={!!leg.rightTurnSlipLane}
+                        onChange={(v) =>
+                          updateLeg(legKey, {
+                            rightTurnSlipLane: v,
+                            slipLaneStyle: leg.slipLaneStyle ?? 'pork_chop',
+                          })
+                        }
+                      />
+                      {leg.rightTurnSlipLane && (
+                        <div className="insp-row">
+                          <span className="insp-label">Island Style</span>
+                          <div className="segmented">
+                            <button
+                              type="button"
+                              className={(leg.slipLaneStyle ?? 'pork_chop') === 'pork_chop' ? 'active' : ''}
+                              onClick={() => updateLeg(legKey, { slipLaneStyle: 'pork_chop' })}
+                            >
+                              Pork-Chop
+                            </button>
+                            <button
+                              type="button"
+                              className={leg.slipLaneStyle === 'large_split' ? 'active' : ''}
+                              onClick={() => updateLeg(legKey, { slipLaneStyle: 'large_split' })}
+                            >
+                              Large Split
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       <Toggle label="Green Bike Lane" checked={leg.bikeLane} variant="bike" onChange={(v) => updateLeg(legKey, { bikeLane: v, bikeGreenPaint: true })} />
                       {leg.bikeLane && (
                         <select className="insp-select" value={leg.bikeTreatment} onChange={(e) => updateLeg(legKey, { bikeTreatment: e.target.value as BikeTreatment })}>

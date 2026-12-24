@@ -470,7 +470,11 @@ export function ensureIntersectionArmClearance(block: RoadBlock): RoadBlock {
   if (block.type !== 'intersection_4way' && block.type !== 'intersection_t') return block;
   const g = resolveIntersectionGeometry(block);
   const maxBox = Math.max(g.boxW, g.boxE, g.boxN, g.boxS);
-  const minHalfLen = maxBox + 38;
+  const legs = [g.legs.west, g.legs.east, g.legs.north, g.legs.south].filter((lg) => lg.enabled);
+  const hasLargeSplit = legs.some((lg) => lg.rightTurnSlipLane && lg.slipLaneStyle === 'large_split');
+  const hasSlip = legs.some((lg) => lg.rightTurnSlipLane);
+  const armExtra = hasLargeSplit ? 62 : hasSlip ? 48 : 38;
+  const minHalfLen = maxBox + armExtra;
   const requiredLen = Math.min(480, Math.ceil((minHalfLen * 2) / 4) * 4);
   if (requiredLen <= block.length) return block;
   return {
