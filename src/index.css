@@ -109,3 +109,7 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+.preset-pop-item:hover {
+  background: var(--surface-subtle, #f1f5f9) !important;
+}
